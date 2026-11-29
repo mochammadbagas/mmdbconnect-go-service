@@ -998,6 +998,8 @@ func setupTestServerWithRepos(t *testing.T) (http.Handler, string, string, *test
 		analyticsHandler,
 		roleHandler,
 		adminUserHandler,
+		nil,
+		nil,
 		userRepo,
 	)
 

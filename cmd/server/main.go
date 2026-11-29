@@ -67,6 +67,7 @@ func main() {
 	analyticsRepo := repository.NewAnalyticsRepository(db)
 	roleRepo := repository.NewRoleRepository(db)
 	permRepo := repository.NewPermissionRepository(db)
+	settingRepo := repository.NewSettingRepository(db)
 
 	// 6. Initialize Mailer (Pluggable: LogMailer for Dev / ResendMailer for Prod)
 	mailSvc := mailer.New(cfg)
@@ -85,6 +86,7 @@ func main() {
 	analyticsSvc := service.NewAnalyticsService(analyticsRepo, articleRepo, cfg.JWTSecret)
 	rbacSvc := service.NewRBACService(roleRepo, permRepo)
 	adminUserSvc := service.NewAdminUserService(userRepo, profileRepo, roleRepo, refreshTokenRepo)
+	settingSvc := service.NewSettingService(settingRepo, mediaRepo)
 
 	// 9. Initialize HTTP Handlers
 	authHandler := handlers.NewAuthHandler(authSvc, cfg)
@@ -98,6 +100,7 @@ func main() {
 	analyticsHandler := handlers.NewAnalyticsHandler(analyticsSvc)
 	roleHandler := handlers.NewRoleHandler(rbacSvc)
 	adminUserHandler := handlers.NewAdminUserHandler(adminUserSvc, storageSvc)
+	settingHandler := handlers.NewSettingHandler(settingSvc)
 
 	// 10. Setup Chi HTTP Router
 	router := routes.Setup(
@@ -113,6 +116,8 @@ func main() {
 		analyticsHandler,
 		roleHandler,
 		adminUserHandler,
+		settingHandler,
+		settingSvc,
 		userRepo,
 		db,
 	)

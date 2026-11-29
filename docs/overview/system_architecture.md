@@ -183,6 +183,7 @@ Global Chi router 404 (Not Found) and 405 (Method Not Allowed) handlers are conf
 | `ARTICLE_NOT_FOUND`                  | 404 Not Found             | Requested article ID or slug does not exist / not published                     |
 | `ROLE_NOT_FOUND`                     | 404 Not Found             | Requested role ID does not exist                                                |
 | `PERMISSION_NOT_FOUND`               | 404 Not Found             | Requested permission ID does not exist                                          |
+| `SETTING_KEY_NOT_FOUND`              | 404 Not Found             | Requested setting key is not in the supported allowlist                         |
 | `CONFLICT`                           | 409 Conflict              | Generic uniqueness constraint violation                                         |
 | `EMAIL_ALREADY_EXISTS`               | 409 Conflict              | User registration or email update with an existing email                        |
 | `USERNAME_ALREADY_EXISTS`            | 409 Conflict              | User registration or username update with an existing username                  |
@@ -201,6 +202,7 @@ Global Chi router 404 (Not Found) and 405 (Method Not Allowed) handlers are conf
 | `RATE_LIMIT_EXCEEDED`                | 429 Too Many Requests     | IP rate limit exceeded (e.g. max 10 auth requests/min)                          |
 | `METHOD_NOT_ALLOWED`                 | 405 Method Not Allowed    | HTTP method is not allowed for the requested endpoint                           |
 | `INTERNAL_SERVER_ERROR`              | 500 Internal Server Error | Unhandled server error or unexpected infrastructure failure                     |
+| `MAINTENANCE_MODE`                   | 503 Service Unavailable   | Public traffic blocked while `maintenance_mode` setting is enabled              |
 
 ### 3.2. Multi-Input Field Validation
 

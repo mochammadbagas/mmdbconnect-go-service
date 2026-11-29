@@ -1,6 +1,6 @@
 # Panduan Pengujian API Menggunakan Postman
 
-Panduan ini mendokumentasikan langkah demi langkah pengujian seluruh endpoint **mmdbconnect go service** menggunakan Postman. Koleksi Postman resmi telah disediakan di dalam repository pada file [docs/tools/postman_collection.json](postman_collection.json) dengan total **71 request siap uji**.
+Panduan ini mendokumentasikan langkah demi langkah pengujian seluruh endpoint **mmdbconnect go service** menggunakan Postman. Koleksi Postman resmi telah disediakan di dalam repository pada file [docs/tools/postman_collection.json](postman_collection.json) dengan total **75 request siap uji**.
 
 ---
 
@@ -44,7 +44,7 @@ Koleksi ini menggunakan **Collection Variables** terintegrasi. Anda dapat memeri
 
 ## 2. Alur Pengujian Berurutan (Step-by-Step Testing Workflow)
 
-Ikuti urutan fase pengujian berikut agar setiap request mendapatkan data dependensi yang diperlukan. Seluruh **71 request** diuji secara sistematis:
+Ikuti urutan fase pengujian berikut agar setiap request mendapatkan data dependensi yang diperlukan. Seluruh **75 request** diuji secara sistematis:
 
 ```mermaid
 flowchart TD
@@ -58,6 +58,7 @@ flowchart TD
     H --> I["Fase 8: Dashboard Analitik (Admin)"]
     I --> J["Fase 9: Granular RBAC"]
     J --> K["Fase 10: Admin User Management"]
+    K --> L["Fase 11: Global Settings & Maintenance Mode"]
 ```
 
 ---
@@ -392,7 +393,7 @@ Pada fase ini, kita akan menguji seluruh siklus hidup autentikasi: pendaftaran a
 
 ---
 
-## 4. Master Directory: Cakupan 100% Seluruh Endpoint API (71 Request)
+## 4. Master Directory: Cakupan 100% Seluruh Endpoint API (75 Request)
 
 Berikut adalah daftar lengkap seluruh request yang tersedia di koleksi Postman [docs/tools/postman_collection.json](postman_collection.json):
 
@@ -488,11 +489,18 @@ Berikut adalah daftar lengkap seluruh request yang tersedia di koleksi Postman [
 - `6.5 Tetapkan Role ke Pengguna` — `PUT {{baseUrl}}/api/v1/admin/users/{{sampleUserId}}/roles`
 - `6.6 Hapus Pengguna` — `DELETE {{baseUrl}}/api/v1/admin/users/{{sampleUserId}}`
 
+### Folder: `7. Global Settings & Maintenance Mode` (4 Request)
+
+- `7.1 Get Public Settings` — `GET {{baseUrl}}/api/v1/settings/public`
+- `7.2 List All Admin Settings` — `GET {{baseUrl}}/api/v1/admin/settings`
+- `7.3 Get Single Setting by Key` — `GET {{baseUrl}}/api/v1/admin/settings/maintenance_mode`
+- `7.4 Update Setting by Key (Maintenance Mode)` — `PUT {{baseUrl}}/api/v1/admin/settings/maintenance_mode`
+
 ---
 
 ## 5. Tips Pengujian Otomatis via Newman (CLI)
 
-Jalankan seluruh 71 test cases langsung dari terminal Anda menggunakan Newman:
+Jalankan seluruh 75 test cases langsung dari terminal Anda menggunakan Newman:
 
 ```powershell
 # Install Newman CLI jika belum ada

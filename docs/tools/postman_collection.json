@@ -2088,6 +2088,102 @@
         }
       ],
       "name": "6. Admin User Management"
+    },
+    {
+      "item": [
+        {
+          "name": "7.1 Get Public Settings",
+          "request": {
+            "description": "Mengambil seluruh pengaturan publik website (site_profile, seo_defaults, social_links, maintenance_mode, feature_flags, content_config).",
+            "header": [],
+            "method": "GET",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "settings", "public"],
+              "raw": "{{baseUrl}}/api/v1/settings/public"
+            }
+          }
+        },
+        {
+          "name": "7.2 List All Admin Settings",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "description": "Mendaftar seluruh key settings yang diizinkan beserta nilai aktif atau default.",
+            "header": [],
+            "method": "GET",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "settings"],
+              "raw": "{{baseUrl}}/api/v1/admin/settings"
+            }
+          }
+        },
+        {
+          "name": "7.3 Get Single Setting by Key",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "description": "Mengambil satu setting berdasarkan key (site_profile, seo_defaults, social_links, maintenance_mode, feature_flags, content_config).",
+            "header": [],
+            "method": "GET",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "settings", "maintenance_mode"],
+              "raw": "{{baseUrl}}/api/v1/admin/settings/maintenance_mode"
+            }
+          }
+        },
+        {
+          "name": "7.4 Update Setting by Key (Maintenance Mode)",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": {\n    \"enabled\": false,\n    \"message\": \"The site is currently undergoing scheduled maintenance. Please check back soon.\",\n    \"retry_after_seconds\": 3600\n  }\n}"
+            },
+            "description": "Memperbarui setting berdasarkan key dengan validasi schema JSON ketat dan invalidasi cache instan.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "settings", "maintenance_mode"],
+              "raw": "{{baseUrl}}/api/v1/admin/settings/maintenance_mode"
+            }
+          }
+        }
+      ],
+      "name": "7. Global Settings \u0026 Maintenance Mode"
     }
   ],
   "variable": [

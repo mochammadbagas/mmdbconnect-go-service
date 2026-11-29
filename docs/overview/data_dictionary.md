@@ -278,11 +278,20 @@ Pivot table for manually curated related articles.
 
 ### 2.5 Global Settings
 
-#### settings
+#### `settings`
 
 System-wide configuration store for dynamic platform settings.
 
-- id: CHAR(26) PK (ULID).
-- setting_key: VARCHAR(100) NOT NULL UNIQUE.
-- setting_value: JSON NOT NULL.
-- updated_at: DATETIME NOT NULL.
+- `id`: `CHAR(26)` PK (ULID).
+- `setting_key`: `VARCHAR(100)` NOT NULL UNIQUE.
+- `setting_value`: `JSON` NOT NULL.
+- `updated_at`: `DATETIME` NOT NULL.
+
+**Supported Allowlisted `setting_key` Values:**
+
+- `site_profile` (`site_name`, `tagline`, `description`, `logo_media_id`, `favicon_media_id`, `footer_text`)
+- `seo_defaults` (`title_template`, `default_meta_description`, `default_og_image_id`, `allow_indexing`)
+- `social_links` (`github`, `linkedin`, `twitter`, `instagram`, `website`, `resume_url`, `email`)
+- `maintenance_mode` (`enabled`, `message`, `estimated_end_at`, `retry_after_seconds`)
+- `feature_flags` (`registration_enabled`, `analytics_enabled`, `projects_section_enabled`)
+- `content_config` (`articles_per_page`, `featured_limit`, `enable_rss`)

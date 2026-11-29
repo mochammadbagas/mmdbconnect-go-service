@@ -139,29 +139,30 @@ Frontend applications should switch on `code` rather than parsing error message 
 
 ### 3.2 Request Validation, Media Upload & Route Errors
 
-| HTTP Status              | Error `code`                 | Description / Cause                                                            | Recommended Client Action                            |
-| :----------------------- | :--------------------------- | :----------------------------------------------------------------------------- | :--------------------------------------------------- |
-| `400 Bad Request`        | `VALIDATION_FAILED`          | One or more payload fields failed constraint checks.                           | Map `errors[field].message` to form inputs.          |
-| `400 Bad Request`        | `INVALID_ID`                 | Route parameter is not a valid 26-char Crockford Base32 ULID.                  | Validate route parameter format before dispatching.  |
-| `400 Bad Request`        | `INVALID_SLUG`               | Route slug parameter is missing or malformed.                                  | Verify URL slug parameter.                           |
-| `400 Bad Request`        | `INVALID_DATE_FORMAT`        | Analytics `start_date` or `end_date` is not in `YYYY-MM-DD` format.            | Format query dates as `YYYY-MM-DD`.                  |
-| `400 Bad Request`        | `INVALID_DATE_RANGE`         | Analytics `start_date` is later than `end_date`.                               | Correct date picker range before requesting.         |
-| `400 Bad Request`        | `BAD_REQUEST`                | Malformed request or invalid parameters.                                       | Inspect payload formatting.                          |
-| `400 Bad Request`        | `INVALID_REQUEST_BODY`       | Empty or syntactically invalid JSON body.                                      | Ensure valid non-empty JSON payload.                 |
-| `400 Bad Request`        | `FILE_REQUIRED`              | Multipart upload missing required file field (`image`/`file`/`avatar`).        | Attach file before submitting form.                  |
-| `400 Bad Request`        | `FILE_TOO_LARGE`             | Multipart image upload exceeded maximum allowed size (10MB / 2MB avatar).      | Compress or select a smaller image.                  |
-| `400 Bad Request`        | `INVALID_FORMAT`             | Unsupported image extension (only JPG, PNG, WEBP, GIF permitted).              | Restrict file picker to supported image types.       |
-| `400 Bad Request`        | `INVALID_MIME`               | Uploaded binary magic bytes failed authentic image MIME verification.          | Upload an authentic image file.                      |
-| `400 Bad Request`        | `READ_ERROR`                 | Unable to read uploaded file stream header.                                    | Retry upload or check file integrity.                |
-| `400 Bad Request`        | `MEDIA_NOT_FOUND`            | Supplied `featured_image_id` or `og_image_id` does not exist in media library. | Select an existing media asset before saving.        |
-| `404 Not Found`          | `NOT_FOUND`                  | Route, article, or media resource does not exist.                              | Display 404 page.                                    |
-| `404 Not Found`          | `ARTICLE_CATEGORY_NOT_FOUND` | Article category ID or slug does not exist (also `400` on invalid article FK). | Display 404 or prompt user to select valid category. |
-| `404 Not Found`          | `ARTICLE_TAG_NOT_FOUND`      | Article tag ID or slug does not exist.                                         | Display 404 or prompt user to select valid tag.      |
-| `404 Not Found`          | `USER_NOT_FOUND`             | Target user ULID does not exist.                                               | Refresh user directory.                              |
-| `404 Not Found`          | `ROLE_NOT_FOUND`             | Target role ULID does not exist (`400` if supplied during user role assign).   | Refresh roles list.                                  |
-| `404 Not Found`          | `PERMISSION_NOT_FOUND`       | Target permission ULID does not exist.                                         | Refresh permissions list.                            |
-| `405 Method Not Allowed` | `METHOD_NOT_ALLOWED`         | HTTP method not permitted on this route.                                       | Verify HTTP verb (GET/POST/PUT/DELETE).              |
-| `413 Payload Too Large`  | `PAYLOAD_TOO_LARGE`          | JSON request payload exceeded maximum allowed size (1 MB).                     | Reduce request payload size.                         |
+| HTTP Status              | Error `code`                 | Description / Cause                                                                         | Recommended Client Action                                           |
+| :----------------------- | :--------------------------- | :------------------------------------------------------------------------------------------ | :------------------------------------------------------------------ |
+| `400 Bad Request`        | `VALIDATION_FAILED`          | One or more payload fields failed constraint checks.                                        | Map `errors[field].message` to form inputs.                         |
+| `400 Bad Request`        | `INVALID_ID`                 | Route parameter is not a valid 26-char Crockford Base32 ULID.                               | Validate route parameter format before dispatching.                 |
+| `400 Bad Request`        | `INVALID_SLUG`               | Route slug parameter is missing or malformed.                                               | Verify URL slug parameter.                                          |
+| `400 Bad Request`        | `INVALID_DATE_FORMAT`        | Analytics `start_date` or `end_date` is not in `YYYY-MM-DD` format.                         | Format query dates as `YYYY-MM-DD`.                                 |
+| `400 Bad Request`        | `INVALID_DATE_RANGE`         | Analytics `start_date` is later than `end_date`.                                            | Correct date picker range before requesting.                        |
+| `400 Bad Request`        | `BAD_REQUEST`                | Malformed request or invalid parameters.                                                    | Inspect payload formatting.                                         |
+| `400 Bad Request`        | `INVALID_REQUEST_BODY`       | Empty or syntactically invalid JSON body.                                                   | Ensure valid non-empty JSON payload.                                |
+| `400 Bad Request`        | `FILE_REQUIRED`              | Multipart upload missing required file field (`image`/`file`/`avatar`).                     | Attach file before submitting form.                                 |
+| `400 Bad Request`        | `FILE_TOO_LARGE`             | Multipart image upload exceeded maximum allowed size (10MB / 2MB avatar).                   | Compress or select a smaller image.                                 |
+| `400 Bad Request`        | `INVALID_FORMAT`             | Unsupported image extension (only JPG, PNG, WEBP, GIF permitted).                           | Restrict file picker to supported image types.                      |
+| `400 Bad Request`        | `INVALID_MIME`               | Uploaded binary magic bytes failed authentic image MIME verification.                       | Upload an authentic image file.                                     |
+| `400 Bad Request`        | `READ_ERROR`                 | Unable to read uploaded file stream header.                                                 | Retry upload or check file integrity.                               |
+| `400 Bad Request`        | `MEDIA_NOT_FOUND`            | Referenced media asset (`featured_image_id`, `og_image_id`, `logo_media_id`, etc.) missing. | Select an existing media asset before saving.                       |
+| `404 Not Found`          | `NOT_FOUND`                  | Route, article, or media resource does not exist.                                           | Display 404 page.                                                   |
+| `404 Not Found`          | `ARTICLE_CATEGORY_NOT_FOUND` | Article category ID or slug does not exist (also `400` on invalid article FK).              | Display 404 or prompt user to select valid category.                |
+| `404 Not Found`          | `ARTICLE_TAG_NOT_FOUND`      | Article tag ID or slug does not exist.                                                      | Display 404 or prompt user to select valid tag.                     |
+| `404 Not Found`          | `USER_NOT_FOUND`             | Target user ULID does not exist.                                                            | Refresh user directory.                                             |
+| `404 Not Found`          | `ROLE_NOT_FOUND`             | Target role ULID does not exist (`400` if supplied during user role assign).                | Refresh roles list.                                                 |
+| `404 Not Found`          | `PERMISSION_NOT_FOUND`       | Target permission ULID does not exist.                                                      | Refresh permissions list.                                           |
+| `404 Not Found`          | `SETTING_KEY_NOT_FOUND`      | Setting key is not in the supported allowlist.                                              | Use a valid setting key (`site_profile`, `maintenance_mode`, etc.). |
+| `405 Method Not Allowed` | `METHOD_NOT_ALLOWED`         | HTTP method not permitted on this route.                                                    | Verify HTTP verb (GET/POST/PUT/DELETE).                             |
+| `413 Payload Too Large`  | `PAYLOAD_TOO_LARGE`          | JSON request payload exceeded maximum allowed size (1 MB).                                  | Reduce request payload size.                                        |
 
 ### 3.3 Domain & Resource Conflicts
 
@@ -178,10 +179,11 @@ Frontend applications should switch on `code` rather than parsing error message 
 
 ### 3.4 Infrastructure, Storage & Internal Operations
 
-| HTTP Status                 | Error `code`                                                     | Description / Cause                                                             | Recommended Client Action                       |
-| :-------------------------- | :--------------------------------------------------------------- | :------------------------------------------------------------------------------ | :---------------------------------------------- |
-| `429 Too Many Requests`     | `RATE_LIMIT_EXCEEDED`                                            | Request limit reached (10/min auth, 60/min analytics).                          | Inspect `Retry-After` header and wait.          |
-| `500 Internal Server Error` | `INTERNAL_SERVER_ERROR`                                          | Unhandled server error or recovered panic (details masked).                     | Display generic failure toast; contact support. |
-| `500 Internal Server Error` | `LIST_ERROR` / `FETCH_ERROR` / `DELETE_ERROR` / `REVISION_ERROR` | Database query failure while listing, fetching, deleting, or reading revisions. | Retry request or inspect server logs.           |
-| `500 Internal Server Error` | `SEEK_ERROR` / `STREAM_ERROR` / `UPLOAD_FAILED`                  | Storage stream positioning or backend upload failure.                           | Retry upload or check storage backend health.   |
-| `503 Service Unavailable`   | `SERVICE_UNAVAILABLE`                                            | Database health probe ping failed or maintenance mode.                          | Retry with backoff.                             |
+| HTTP Status                 | Error `code`                                                                      | Description / Cause                                                                       | Recommended Client Action                       |
+| :-------------------------- | :-------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------- | :---------------------------------------------- |
+| `429 Too Many Requests`     | `RATE_LIMIT_EXCEEDED`                                                             | Request limit reached (10/min auth, 60/min analytics).                                    | Inspect `Retry-After` header and wait.          |
+| `500 Internal Server Error` | `INTERNAL_SERVER_ERROR`                                                           | Unhandled server error or recovered panic (details masked).                               | Display generic failure toast; contact support. |
+| `500 Internal Server Error` | `LIST_ERROR` / `FETCH_ERROR` / `UPDATE_ERROR` / `DELETE_ERROR` / `REVISION_ERROR` | Database query failure while listing, fetching, updating, deleting, or reading revisions. | Retry request or inspect server logs.           |
+| `500 Internal Server Error` | `SEEK_ERROR` / `STREAM_ERROR` / `UPLOAD_FAILED`                                   | Storage stream positioning or backend upload failure.                                     | Retry upload or check storage backend health.   |
+| `503 Service Unavailable`   | `SERVICE_UNAVAILABLE`                                                             | Database health probe ping failed or maintenance mode.                                    | Retry with backoff.                             |
+| `503 Service Unavailable`   | `MAINTENANCE_MODE`                                                                | Site is in scheduled maintenance (`Retry-After` header included).                         | Display maintenance page with `data.message`.   |

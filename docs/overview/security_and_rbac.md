@@ -218,3 +218,8 @@ All HTTP responses carry standard OWASP security headers injected via `middlewar
 ### 6.3. Strict Route Parameter & ULID Validation
 
 All handlers serving parameterized routes (`/users/{id}`, `/admin/articles/{id}`, `/admin/article-categories/{id}`, `/admin/article-tags/{id}`, `/admin/roles/{id}`, `/admin/permissions/{id}`, `/admin/media/{id}`) validate the input format using `utils.IsValidULID`. Malformed or non-Crockford Base32 parameters are rejected immediately with HTTP 400 `INVALID_ID`, shielding database queries from executing against malformed identifiers.
+
+### 6.4. Global Settings Allowlist & Maintenance Mode Gate
+
+- **Strict Allowlist & Schema Validation**: `/api/v1/admin/settings/{key}` (protected by `settings.manage`) only accepts known keys (`site_profile`, `seo_defaults`, `social_links`, `maintenance_mode`, `feature_flags`, `content_config`) and decodes JSON payloads with `DisallowUnknownFields()`. Secrets and credentials remain strictly in environment variables (`.env`), never in `settings`.
+- **Safe Maintenance Mode Bypass**: When `maintenance_mode.enabled` is `true`, `middleware.MaintenanceMode` blocks public traffic with `503 MAINTENANCE_MODE` (`Retry-After` + `Cache-Control: no-store`) while whitelisting `/health*`, `/api/v1/settings/public`, `/api/v1/auth/*`, and `/api/v1/admin/*` so administrators are never locked out.

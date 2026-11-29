@@ -551,3 +551,48 @@ Content-Type: application/json
 # Note: Protected against deleting the last active Super Admin (HTTP 403)
 DELETE {{baseUrl}}/api/v1/admin/users/{{sampleUserId}}
 Authorization: Bearer {{accessToken}}
+
+
+### =========================================================================
+### 7. GLOBAL SETTINGS & MAINTENANCE MODE
+### =========================================================================
+
+### 7.1 Get Public Settings (No Auth, Safe Defaults + Cached)
+GET {{baseUrl}}/api/v1/settings/public
+
+### 7.2 List All Allowlisted Settings (Admin - settings.manage)
+GET {{baseUrl}}/api/v1/admin/settings
+Authorization: Bearer {{accessToken}}
+
+### 7.3 Get Single Setting by Key (Admin - settings.manage)
+GET {{baseUrl}}/api/v1/admin/settings/maintenance_mode
+Authorization: Bearer {{accessToken}}
+
+### 7.4 Toggle Maintenance Mode (Admin - settings.manage)
+PUT {{baseUrl}}/api/v1/admin/settings/maintenance_mode
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "value": {
+    "enabled": true,
+    "message": "Website sedang dalam pemeliharaan rutin. Silakan kembali beberapa saat lagi.",
+    "retry_after_seconds": 1800
+  }
+}
+
+### 7.5 Update Site Profile Setting (Admin - settings.manage)
+PUT {{baseUrl}}/api/v1/admin/settings/site_profile
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "value": {
+    "site_name": "mmdbconnect",
+    "tagline": "Engineering, Architecture & Personal Notes",
+    "description": "Personal website and technical journal.",
+    "logo_media_id": null,
+    "favicon_media_id": null,
+    "footer_text": "All rights reserved."
+  }
+}

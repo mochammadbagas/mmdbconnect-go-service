@@ -13,6 +13,7 @@ import (
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/handlers"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/middleware"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/repository"
+	"github.com/mochammadbagas/mmdbconnect-go-service/internal/service"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/utils"
 
 	"github.com/go-chi/chi/v5"
@@ -34,6 +35,8 @@ func Setup(
 	analyticsHandler *handlers.AnalyticsHandler,
 	roleHandler *handlers.RoleHandler,
 	adminUserHandler *handlers.AdminUserHandler,
+	settingHandler *handlers.SettingHandler,
+	settingSvc service.SettingServiceInterface,
 	userRepo repository.UserRepository,
 	sqlDB ...*sql.DB,
 ) http.Handler {
@@ -47,6 +50,7 @@ func Setup(
 	r.Use(chimiddleware.Timeout(30 * time.Second))
 	r.Use(middleware.SecurityHeaders())
 	r.Use(middleware.CORS(cfg.AllowedOrigins))
+	r.Use(middleware.MaintenanceMode(settingSvc))
 
 	// Unified JSON 404 & 405 error handlers
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -129,6 +133,10 @@ func Setup(
 		v1.Get("/article-categories/{slug}/articles", publicArticleCategoryHandler.ListArticlesByCategory)
 
 		v1.Get("/article-tags", articleTagHandler.ListPublic)
+
+		if settingHandler != nil {
+			v1.Get("/settings/public", settingHandler.GetPublic)
+		}
 
 		// Shared rate limiter for sensitive authentication & token verification endpoints
 		authLimiter := httprate.LimitBy(
@@ -243,6 +251,13 @@ func Setup(
 			admin.With(middleware.RequirePermission("users.update", userRepo)).Put("/users/{id}/status", adminUserHandler.UpdateStatus)
 			admin.With(middleware.RequirePermission("users.update", userRepo)).Put("/users/{id}/roles", adminUserHandler.AssignRoles)
 			admin.With(middleware.RequirePermission("users.delete", userRepo)).Delete("/users/{id}", adminUserHandler.DeleteUser)
+
+			// Global Application Settings Management
+			if settingHandler != nil {
+				admin.With(middleware.RequirePermission("settings.manage", userRepo)).Get("/settings", settingHandler.ListAdmin)
+				admin.With(middleware.RequirePermission("settings.manage", userRepo)).Get("/settings/{key}", settingHandler.GetAdmin)
+				admin.With(middleware.RequirePermission("settings.manage", userRepo)).Put("/settings/{key}", settingHandler.UpdateAdmin)
+			}
 		})
 	})
 

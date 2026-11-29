@@ -60,8 +60,8 @@ func main() {
 	profileRepo := repository.NewUserProfileRepository(db)
 	refreshTokenRepo := repository.NewRefreshTokenRepository(db)
 	authTokenRepo := repository.NewAuthTokenRepository(db)
-	categoryRepo := repository.NewCategoryRepository(db)
-	tagRepo := repository.NewTagRepository(db)
+	articleCategoryRepo := repository.NewArticleCategoryRepository(db)
+	articleTagRepo := repository.NewArticleTagRepository(db)
 	mediaRepo := repository.NewMediaRepository(db)
 	articleRepo := repository.NewArticleRepository(db)
 	analyticsRepo := repository.NewAnalyticsRepository(db)
@@ -77,10 +77,10 @@ func main() {
 	// 8. Initialize Services (Business Logic Layer)
 	authSvc := service.NewAuthService(userRepo, profileRepo, refreshTokenRepo, authTokenRepo, mailSvc, cfg, roleRepo)
 	userSvc := service.NewUserService(userRepo, profileRepo, authTokenRepo, refreshTokenRepo, mailSvc, cfg)
-	categorySvc := service.NewCategoryService(categoryRepo)
-	tagSvc := service.NewTagService(tagRepo)
+	articleCategorySvc := service.NewArticleCategoryService(articleCategoryRepo)
+	articleTagSvc := service.NewArticleTagService(articleTagRepo)
 	mediaSvc := service.NewMediaService(mediaRepo, storageSvc, cfg)
-	articleSvc := service.NewArticleService(articleRepo, categoryRepo, tagRepo)
+	articleSvc := service.NewArticleService(articleRepo, articleCategoryRepo, articleTagRepo)
 	analyticsSvc := service.NewAnalyticsService(analyticsRepo, articleRepo, cfg.JWTSecret)
 	rbacSvc := service.NewRBACService(roleRepo, permRepo)
 	adminUserSvc := service.NewAdminUserService(userRepo, profileRepo, roleRepo, refreshTokenRepo)
@@ -90,9 +90,9 @@ func main() {
 	userHandler := handlers.NewUserHandler(userSvc, cfg, storageSvc)
 	adminArticleHandler := handlers.NewAdminArticleHandler(articleSvc)
 	publicArticleHandler := handlers.NewPublicArticleHandler(articleSvc)
-	adminCategoryHandler := handlers.NewAdminCategoryHandler(categorySvc)
-	publicCategoryHandler := handlers.NewPublicCategoryHandler(categorySvc, articleSvc)
-	tagHandler := handlers.NewTagHandler(tagSvc)
+	adminArticleCategoryHandler := handlers.NewAdminArticleCategoryHandler(articleCategorySvc)
+	publicArticleCategoryHandler := handlers.NewPublicArticleCategoryHandler(articleCategorySvc, articleSvc)
+	articleTagHandler := handlers.NewArticleTagHandler(articleTagSvc)
 	mediaHandler := handlers.NewMediaHandler(mediaSvc)
 	analyticsHandler := handlers.NewAnalyticsHandler(analyticsSvc)
 	roleHandler := handlers.NewRoleHandler(rbacSvc)
@@ -105,9 +105,9 @@ func main() {
 		userHandler,
 		adminArticleHandler,
 		publicArticleHandler,
-		adminCategoryHandler,
-		publicCategoryHandler,
-		tagHandler,
+		adminArticleCategoryHandler,
+		publicArticleCategoryHandler,
+		articleTagHandler,
 		mediaHandler,
 		analyticsHandler,
 		roleHandler,

@@ -198,6 +198,15 @@ type ArticleAnalyticsEvents struct {
 	CreatedAt          time.Time `json:"created_at"`
 }
 
+type ArticleCategories struct {
+	ID          string         `json:"id"`
+	Name        string         `json:"name"`
+	Slug        string         `json:"slug"`
+	Description sql.NullString `json:"description"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
+}
+
 type ArticleDailyAnalytics struct {
 	ID                 int64     `json:"id"`
 	ArticleID          string    `json:"article_id"`
@@ -231,10 +240,18 @@ type ArticleRevisions struct {
 	CreatedAt time.Time       `json:"created_at"`
 }
 
-type ArticleTags struct {
+type ArticleTagPivots struct {
 	ArticleID string    `json:"article_id"`
 	TagID     string    `json:"tag_id"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type ArticleTags struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Slug      string    `json:"slug"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type Articles struct {
@@ -271,15 +288,6 @@ type AuthTokens struct {
 	IsUsed    bool                `json:"is_used"`
 	ExpiresAt time.Time           `json:"expires_at"`
 	CreatedAt time.Time           `json:"created_at"`
-}
-
-type Categories struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Slug        string         `json:"slug"`
-	Description sql.NullString `json:"description"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
 }
 
 type Media struct {
@@ -337,14 +345,6 @@ type Settings struct {
 	SettingKey   string          `json:"setting_key"`
 	SettingValue json.RawMessage `json:"setting_value"`
 	UpdatedAt    time.Time       `json:"updated_at"`
-}
-
-type Tags struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Slug      string    `json:"slug"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type UserProfiles struct {

@@ -1,7 +1,7 @@
 # Backend Developer Onboarding & Local Workflow
 
-**Document Type:** Contributor Guide & Engineering Standards  
-**Target Audience:** Backend Developers, Go Contributors, and DevOps Engineers  
+**Document Type:** Contributor Guide & Engineering Standards
+**Target Audience:** Backend Developers, Go Contributors, and DevOps Engineers
 **Prerequisites:** Go 1.25+, MySQL 8.0+, Git
 
 ---
@@ -70,7 +70,7 @@ UPLOAD_DIR=./uploads
 
 The server binary includes an embedded migration runner (`db/embed.go`) using `golang-migrate`.
 
-To wipe any existing local tables, execute all DDL migrations sequentially, and seed initial roles, permissions, categories, sample articles, and the default super administrator account:
+To wipe any existing local tables, execute all DDL migrations sequentially, and seed initial roles, permissions, article categories, article tags, sample articles, and the default super administrator account:
 
 ```bash
 go run cmd/server/main.go -fresh

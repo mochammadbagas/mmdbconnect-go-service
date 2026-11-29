@@ -67,7 +67,7 @@ type Article struct {
 	RobotsIndex      bool             `json:"robots_index"`
 	RobotsFollow     bool             `json:"robots_follow"`
 	Meta             json.RawMessage  `json:"meta,omitempty"`
-	Tags             []Tag            `json:"tags,omitempty"`
+	Tags             []ArticleTag     `json:"tags,omitempty"`
 	Media            []Media          `json:"media,omitempty"`
 	RelatedArticles  []ArticleSummary `json:"related_articles,omitempty"`
 	Views            uint64           `json:"views"`

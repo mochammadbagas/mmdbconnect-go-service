@@ -12,7 +12,7 @@ SELECT
     COALESCE((SELECT SUM(total_views) FROM article_daily_analytics WHERE article_id = a.id), 0) AS total_views
 FROM articles a
 LEFT JOIN users u ON a.author_id = u.id
-LEFT JOIN categories c ON a.category_id = c.id
+LEFT JOIN article_categories c ON a.category_id = c.id
 LEFT JOIN media mf ON a.featured_image_id = mf.id
 LEFT JOIN media mo ON a.og_image_id = mo.id
 WHERE a.id = ? AND a.deleted_at IS NULL
@@ -32,7 +32,7 @@ SELECT
     COALESCE((SELECT SUM(total_views) FROM article_daily_analytics WHERE article_id = a.id), 0) AS total_views
 FROM articles a
 LEFT JOIN users u ON a.author_id = u.id
-LEFT JOIN categories c ON a.category_id = c.id
+LEFT JOIN article_categories c ON a.category_id = c.id
 LEFT JOIN media mf ON a.featured_image_id = mf.id
 LEFT JOIN media mo ON a.og_image_id = mo.id
 WHERE a.slug = ? AND a.status = 'published' AND a.deleted_at IS NULL
@@ -52,7 +52,7 @@ SELECT
     COALESCE((SELECT SUM(total_views) FROM article_daily_analytics WHERE article_id = a.id), 0) AS total_views
 FROM articles a
 LEFT JOIN users u ON a.author_id = u.id
-LEFT JOIN categories c ON a.category_id = c.id
+LEFT JOIN article_categories c ON a.category_id = c.id
 LEFT JOIN media mf ON a.featured_image_id = mf.id
 LEFT JOIN media mo ON a.og_image_id = mo.id
 WHERE a.slug = ? AND a.deleted_at IS NULL

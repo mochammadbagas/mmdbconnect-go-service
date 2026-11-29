@@ -10,55 +10,147 @@ import (
 	"time"
 )
 
-const addArticleTag = `-- name: AddArticleTag :exec
-INSERT IGNORE INTO article_tags (article_id, tag_id, created_at)
-VALUES (?, ?, ?)
+const countArticleTags = `-- name: CountArticleTags :one
+SELECT COUNT(*) FROM article_tags
 `
 
-type AddArticleTagParams struct {
-	ArticleID string    `json:"article_id"`
-	TagID     string    `json:"tag_id"`
+func (q *Queries) CountArticleTags(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countArticleTags)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createArticleTag = `-- name: CreateArticleTag :exec
+INSERT INTO article_tags (id, name, slug, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?)
+`
+
+type CreateArticleTagParams struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Slug      string    `json:"slug"`
 	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
-func (q *Queries) AddArticleTag(ctx context.Context, arg AddArticleTagParams) error {
-	_, err := q.db.ExecContext(ctx, addArticleTag, arg.ArticleID, arg.TagID, arg.CreatedAt)
+func (q *Queries) CreateArticleTag(ctx context.Context, arg CreateArticleTagParams) error {
+	_, err := q.db.ExecContext(ctx, createArticleTag,
+		arg.ID,
+		arg.Name,
+		arg.Slug,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
 	return err
 }
 
-const deleteArticleTags = `-- name: DeleteArticleTags :exec
+const deleteArticleTag = `-- name: DeleteArticleTag :exec
 DELETE FROM article_tags
-WHERE article_id = ?
+WHERE id = ?
 `
 
-func (q *Queries) DeleteArticleTags(ctx context.Context, articleID string) error {
-	_, err := q.db.ExecContext(ctx, deleteArticleTags, articleID)
+func (q *Queries) DeleteArticleTag(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteArticleTag, id)
 	return err
 }
 
-const getTagsByArticleID = `-- name: GetTagsByArticleID :many
-SELECT t.id, t.name, t.slug, t.created_at, t.updated_at
-FROM tags t
-INNER JOIN article_tags at ON t.id = at.tag_id
-WHERE at.article_id = ?
+const getArticleTagByID = `-- name: GetArticleTagByID :one
+SELECT id, name, slug, created_at, updated_at
+FROM article_tags
+WHERE id = ?
+LIMIT 1
+`
+
+func (q *Queries) GetArticleTagByID(ctx context.Context, id string) (ArticleTags, error) {
+	row := q.db.QueryRowContext(ctx, getArticleTagByID, id)
+	var i ArticleTags
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getArticleTagByName = `-- name: GetArticleTagByName :one
+SELECT id, name, slug, created_at, updated_at
+FROM article_tags
+WHERE name = ?
+LIMIT 1
+`
+
+func (q *Queries) GetArticleTagByName(ctx context.Context, name string) (ArticleTags, error) {
+	row := q.db.QueryRowContext(ctx, getArticleTagByName, name)
+	var i ArticleTags
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getArticleTagBySlug = `-- name: GetArticleTagBySlug :one
+SELECT id, name, slug, created_at, updated_at
+FROM article_tags
+WHERE slug = ?
+LIMIT 1
+`
+
+func (q *Queries) GetArticleTagBySlug(ctx context.Context, slug string) (ArticleTags, error) {
+	row := q.db.QueryRowContext(ctx, getArticleTagBySlug, slug)
+	var i ArticleTags
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listArticleTags = `-- name: ListArticleTags :many
+SELECT 
+    t.id, t.name, t.slug, t.created_at, t.updated_at,
+    COUNT(a.id) AS usage_count
+FROM article_tags t
+LEFT JOIN article_tag_pivots at ON t.id = at.tag_id
+LEFT JOIN articles a ON at.article_id = a.id AND a.deleted_at IS NULL
+GROUP BY t.id
 ORDER BY t.name ASC
 `
 
-func (q *Queries) GetTagsByArticleID(ctx context.Context, articleID string) ([]Tags, error) {
-	rows, err := q.db.QueryContext(ctx, getTagsByArticleID, articleID)
+type ListArticleTagsRow struct {
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	Slug       string    `json:"slug"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+	UsageCount int64     `json:"usage_count"`
+}
+
+func (q *Queries) ListArticleTags(ctx context.Context) ([]ListArticleTagsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listArticleTags)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Tags{}
+	items := []ListArticleTagsRow{}
 	for rows.Next() {
-		var i Tags
+		var i ListArticleTagsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
 			&i.Slug,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.UsageCount,
 		); err != nil {
 			return nil, err
 		}
@@ -71,4 +163,77 @@ func (q *Queries) GetTagsByArticleID(ctx context.Context, articleID string) ([]T
 		return nil, err
 	}
 	return items, nil
+}
+
+const listPublicArticleTags = `-- name: ListPublicArticleTags :many
+SELECT 
+    t.id, t.name, t.slug, t.created_at, t.updated_at,
+    COUNT(a.id) AS usage_count
+FROM article_tags t
+LEFT JOIN article_tag_pivots at ON t.id = at.tag_id
+LEFT JOIN articles a ON at.article_id = a.id AND a.status = 'published' AND a.deleted_at IS NULL
+GROUP BY t.id
+ORDER BY t.name ASC
+`
+
+type ListPublicArticleTagsRow struct {
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	Slug       string    `json:"slug"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+	UsageCount int64     `json:"usage_count"`
+}
+
+func (q *Queries) ListPublicArticleTags(ctx context.Context) ([]ListPublicArticleTagsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPublicArticleTags)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicArticleTagsRow{}
+	for rows.Next() {
+		var i ListPublicArticleTagsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.UsageCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateArticleTag = `-- name: UpdateArticleTag :exec
+UPDATE article_tags
+SET name = ?, slug = ?, updated_at = ?
+WHERE id = ?
+`
+
+type UpdateArticleTagParams struct {
+	Name      string    `json:"name"`
+	Slug      string    `json:"slug"`
+	UpdatedAt time.Time `json:"updated_at"`
+	ID        string    `json:"id"`
+}
+
+func (q *Queries) UpdateArticleTag(ctx context.Context, arg UpdateArticleTagParams) error {
+	_, err := q.db.ExecContext(ctx, updateArticleTag,
+		arg.Name,
+		arg.Slug,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
 }

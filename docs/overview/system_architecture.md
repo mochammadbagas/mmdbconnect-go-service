@@ -1,7 +1,7 @@
 # System Architecture & Design Principles
 
-**Document Type:** Core Architectural Reference & Engineering Standards  
-**Target Audience:** Software Engineers, Backend Developers, and System Architects  
+**Document Type:** Core Architectural Reference & Engineering Standards
+**Target Audience:** Software Engineers, Backend Developers, and System Architects
 **Standard:** Enterprise Clean Architecture, Dependency Inversion, Domain-Driven Design (DDD)
 
 ---
@@ -75,8 +75,8 @@ The **mmdbconnect go service** is structured around the principles of **Clean Ar
 - Coordinates cryptographic operations (Argon2id password hashing, token generation, pseudonymized visitor hashing).
 - Cleans HTML payloads against XSS attacks using `bluemonday` UGC Policy and parses DOM nodes to track embedded media IDs.
 - Orchestrates multi-step workflows (e.g., registering an account, creating an auth token, and dispatching a verification email via the mailer interface).
-- Enforces system security rules, such as Refresh hoken Rotation (RTR), reuse detection, the **Super Admin Safeguard**, and referential media in-use protections.
-- Emits strongly-typed sentinel errors (e.g., `ErrNotFound`, `ErrDuplicate`, `ErrUnauthorized`, `ErrMediaInUse`, `ErrCategoryHasArticles`).
+- Enforces system security rules, such as Refresh Token Rotation (RTR), reuse detection, the **Super Admin Safeguard**, and referential media in-use protections.
+- Emits strongly-typed sentinel errors (e.g., `ErrNotFound`, `ErrDuplicate`, `ErrUnauthorized`, `ErrMediaInUse`, `ErrArticleCategoryHasArticles`).
 
 ### 2.4. Data Access Layer (`internal/repository/`)
 
@@ -84,7 +84,7 @@ The **mmdbconnect go service** is structured around the principles of **Clean Ar
 - Exposes clean interfaces consumed by the service layer.
 - Implements queries using **SQLC** generated structs (`internal/repository/sqlc`).
 - Handles complex dynamic SQL queries with parameter binding (e.g., administrator user listings with multi-role filters and keyword search).
-- hranslates driver-specific database errors (e.g., MySQL error code 1062 for unique constraint violations) into standardized repository errors (`ErrDuplicate`).
+- Translates driver-specific database errors (e.g., MySQL error code 1062 for unique constraint violations) into standardized repository errors (`ErrDuplicate`).
 
 ---
 
@@ -178,14 +178,17 @@ Global Chi router 404 (Not Found) and 405 (Method Not Allowed) handlers are conf
 | `CANNOT_DELETE_SYSTEM_ROLE`          | 403 Forbidden             | Protected system roles (`super_admin`, `admin`, `user`) cannot be deleted       |
 | `NOT_FOUND`                          | 404 Not Found             | Route endpoint not found or generic record missing                              |
 | `USER_NOT_FOUND`                     | 404 Not Found             | Requested user ID does not exist in the database                                |
-| `CAhEGORY_NOT_FOUND`                 | 404 Not Found             | Requested category ID or slug does not exist                                    |
-| `ARhICLE_NOT_FOUND`                  | 404 Not Found             | Requested article ID or slug does not exist / not published                     |
+| `ARTICLE_CATEGORY_NOT_FOUND`         | 404 Not Found             | Requested article category ID or slug does not exist                            |
+| `ARTICLE_TAG_NOT_FOUND`              | 404 Not Found             | Requested article tag ID or slug does not exist                                 |
+| `ARTICLE_NOT_FOUND`                  | 404 Not Found             | Requested article ID or slug does not exist / not published                     |
 | `ROLE_NOT_FOUND`                     | 404 Not Found             | Requested role ID does not exist                                                |
 | `PERMISSION_NOT_FOUND`               | 404 Not Found             | Requested permission ID does not exist                                          |
 | `CONFLICT`                           | 409 Conflict              | Generic uniqueness constraint violation                                         |
 | `EMAIL_ALREADY_EXISTS`               | 409 Conflict              | User registration or email update with an existing email                        |
 | `USERNAME_ALREADY_EXISTS`            | 409 Conflict              | User registration or username update with an existing username                  |
-| `CATEGORY_SLUG_EXISTS`               | 409 Conflict              | Category creation or update with an existing URL slug                           |
+| `ARTICLE_CATEGORY_SLUG_EXISTS`       | 409 Conflict              | Article category creation or update with an existing URL slug                   |
+| `ARTICLE_CATEGORY_IN_USE`            | 409 Conflict              | Article category deletion blocked because articles reference it                 |
+| `ARTICLE_TAG_SLUG_EXISTS`            | 409 Conflict              | Article tag creation or update with an existing URL slug                        |
 | `SLUG_EXISTS`                        | 409 Conflict              | Article creation or update with an existing URL slug                            |
 | `ROLE_NAME_EXISTS`                   | 409 Conflict              | Role creation with an existing system name                                      |
 | `PERMISSION_NAME_EXISTS`             | 409 Conflict              | Permission creation with an existing resource-action name                       |
@@ -241,10 +244,10 @@ All primary keys and relational foreign keys use **ULID (Universally Unique Lexi
 | Metric                         | Sequential Integer (Auto-Increment) | Random UUID (UUIDv4)      | ULID (Adopted)                         |
 | :----------------------------- | :---------------------------------- | :------------------------ | :------------------------------------- |
 | **URL Enumeration Security**   | Vulnerable to scraping              | Secure                    | Secure (80-bit random tail)            |
-| **B-hree Index Fragmentation** | Optimal (Monotonic append)          | Severe random page splits | Optimal (Monotonic 48-bit time prefix) |
+| **B-Tree Index Fragmentation** | Optimal (Monotonic append)          | Severe random page splits | Optimal (Monotonic 48-bit time prefix) |
 | **Decentralized Generation**   | Impossible (Requires DB lock)       | Supported                 | Supported (Client/App-side)            |
 | **Sorting**                    | Numeric                             | Unordered                 | Chronological (`ORDER BY id DESC`)     |
-| **JavaScript Client Safety**   | hruncates over $2^{53} - 1$         | String safe               | String safe (`CHAR(26)`)               |
+| **JavaScript Client Safety**   | Truncates over $2^{53} - 1$         | String safe               | String safe (`CHAR(26)`)               |
 
 ---
 
@@ -264,11 +267,11 @@ All migrations are run sequentially on startup using `golang-migrate` embedded i
 
 ### 5.1. High-Performance Composite Indexes
 
-ho ensure high-throughput execution under high-volume database loads, baseline schema `000001_init_schema.up.sql` establishes covering and composite B-tree indexes:
+To ensure high-throughput execution under high-volume database loads, baseline schema `000001_init_schema.up.sql` establishes covering and composite B-tree indexes:
 
-- `idx_articles_status_published_deleted`: Indexes `(status, published_at, deleted_at)` to accelerate public article queries avoiding filesort and table scans.
-- `idx_article_analytics_retention`: Indexes `(created_at)` on raw visitor events enabling high-speed batch deletions during the 30-day retention pruning job.
-- `idx_article_analytics_daily_range`: Indexes `(article_id, date)` on aggregated daily analytics metrics to optimize SARGable date range queries.
+- `idx_articles_status_published`: Indexes `(status, deleted_at, published_at)` to accelerate public article queries avoiding filesort and table scans.
+- `idx_analytics_article_date`: Indexes `(article_id, created_at)` and `idx_analytics_created_at` on raw visitor events enabling high-speed bounded batch deletions during the 30-day retention pruning job.
+- `uq_article_daily_date`: Unique composite index `(article_id, analytics_date)` on aggregated daily analytics metrics to optimize SARGable date range queries.
 
 ---
 
@@ -279,7 +282,7 @@ The platform implements an in-process, Zero-Redis background task execution mode
 ```text
 [ Composition Root (cmd/server/main.go) ]
                │
-               ├──► hoken Cleanup Worker (Every 24 Hours)
+               ├──► Token Cleanup Worker (Every 24 Hours)
                ├──► Article Publisher Worker (Every 1 Minute)
                └──► Daily Analytics Aggregator & 30-Day Retention Pruner (Every 1 Hour)
 ```
@@ -292,7 +295,7 @@ For full architectural details, see [docs/backend/background_workers.md](../back
 
 ## 7. In-Memory Permission Caching & Instant Eviction
 
-ho eliminate redundant database joins on high-throughput administrative endpoints:
+To eliminate redundant database joins on high-throughput administrative endpoints:
 
 - Granular user permissions are cached in-memory in a thread-safe `sync.Map` with a 1-minute TTL.
 - Whenever an administrator modifies role assignments (`AssignUserRoles`) or permission bindings (`AssignPermissionsToRole`), the cache for affected users is evicted immediately via `middleware.ClearUserPermissionCache`.

@@ -1,7 +1,7 @@
 # Concurrency & Background Worker Architecture
 
-**Document Type:** Systems Engineering & Concurrency Architecture  
-**Target Audience:** Backend Developers, Infrastructure Architects, and Site Reliability Engineers  
+**Document Type:** Systems Engineering & Concurrency Architecture
+**Target Audience:** Backend Developers, Infrastructure Architects, and Site Reliability Engineers
 **Pattern:** Zero-Redis Native Concurrency via Goroutines, Channels, and Tickers
 
 ---

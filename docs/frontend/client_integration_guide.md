@@ -1,7 +1,7 @@
 # Client Integration Guide (Frontend & API Consumers)
 
-**Document Type:** Client Integration & Protocol Specification  
-**Target Audience:** Frontend Engineers (React, Next.js, Vue, Svelte), Mobile Developers (Flutter, React Native, Swift, Kotlin), and Third-Party API Consumers  
+**Document Type:** Client Integration & Protocol Specification
+**Target Audience:** Frontend Engineers (React, Next.js, Vue, Svelte), Mobile Developers (Flutter, React Native, Swift, Kotlin), and Third-Party API Consumers
 **Standard Protocols:** RFC 6749 (OAuth 2.0 / Refresh Token Rotation), RFC 7519 (JWT), RFC 7231 (HTTP Semantics)
 
 ---
@@ -61,7 +61,7 @@ The backend natively supports two delivery mechanisms without configuration chan
 Every call to `POST /api/v1/auth/refresh` **consumes and revokes** the submitted refresh token and issues a **brand new** refresh token belonging to the same _Token Family_.
 
 > [!CAUTION]
-> **Automatic Family Revocation on Replay Attacks:**  
+> **Automatic Family Revocation on Replay Attacks:**
 > If an expired or already-revoked refresh token is re-submitted (a classic indicator that the token was intercepted), the backend triggers **Reuse Detection**. All active tokens in that user's token family are immediately revoked with HTTP 401 `TOKEN_REUSED`. The legitimate user must log in again with credentials.
 
 ---

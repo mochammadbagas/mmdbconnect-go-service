@@ -1,7 +1,7 @@
 # Database Data Dictionary & Entity Relationships
 
-**Document Type:** Technical Reference & Entity Relationship Guide  
-**Target Audience:** System Architects, Database Administrators, and Engineers  
+**Document Type:** Technical Reference & Entity Relationship Guide
+**Target Audience:** System Architects, Database Administrators, and Engineers
 **Database Engine:** MySQL 8.0+ (InnoDB, UTF-8 Unicode `utf8mb4_0900_ai_ci`)
 
 ---
@@ -20,11 +20,11 @@ erDiagram
 
     users ||--o{ articles : "authors"
     users ||--o{ media : "uploads"
-    categories ||--o{ articles : "categorizes"
+    article_categories ||--o{ articles : "categorizes"
     media ||--o{ articles : "featured image"
 
-    articles ||--o{ article_tags : "tagged"
-    tags ||--o{ article_tags : "associated"
+    articles ||--o{ article_tag_pivots : "tagged"
+    article_tags ||--o{ article_tag_pivots : "associated"
     articles ||--o{ article_media : "embeds"
     media ||--o{ article_media : "referenced"
     articles ||--o{ article_revisions : "tracks history"
@@ -46,7 +46,7 @@ Core user credentials and lifecycle status.
 - `username`: `VARCHAR(50)` NOT NULL, UNIQUE.
 - `email`: `VARCHAR(255)` NOT NULL, UNIQUE.
 - `password_hash`: `VARCHAR(255)` NOT NULL (Argon2id hash string).
-- `role`: `ENUM('admin', 'user')` NOT NULL DEFAULT `'user'`.
+- `role`: `ENUM('super_admin', 'admin', 'user')` NOT NULL DEFAULT `'user'`.
 - `status`: `ENUM('active', 'inactive', 'pending_verification', 'suspended')` NOT NULL DEFAULT `'active'`.
 - `email_verified_at`: `DATETIME` NULL.
 - `created_at`: `DATETIME` NOT NULL.
@@ -136,24 +136,24 @@ Pivot table mapping roles to users.
 
 ### 2.3 Content, Media, & Taxonomy
 
-#### `categories`
+#### `article_categories`
 
 Article taxonomy classification.
 
 - `id`: `CHAR(26)` PK (ULID).
-- `name`: `VARCHAR(100)` NOT NULL UNIQUE.
-- `slug`: `VARCHAR(120)` NOT NULL UNIQUE.
+- `name`: `VARCHAR(100)` NOT NULL.
+- `slug`: `VARCHAR(120)` NOT NULL UNIQUE (`uq_article_categories_slug`).
 - `description`: `TEXT` NULL.
 - `created_at`: `DATETIME` NOT NULL.
 - `updated_at`: `DATETIME` NOT NULL.
 
-#### `tags`
+#### `article_tags`
 
-Tag taxonomy.
+Article tag taxonomy.
 
 - `id`: `CHAR(26)` PK (ULID).
-- `name`: `VARCHAR(50)` NOT NULL UNIQUE.
-- `slug`: `VARCHAR(60)` NOT NULL UNIQUE.
+- `name`: `VARCHAR(100)` NOT NULL (Indexed via `idx_article_tags_name`).
+- `slug`: `VARCHAR(100)` NOT NULL UNIQUE (`uq_article_tags_slug`).
 - `created_at`: `DATETIME` NOT NULL.
 - `updated_at`: `DATETIME` NOT NULL.
 
@@ -162,10 +162,10 @@ Tag taxonomy.
 Centralized media asset library.
 
 - `id`: `CHAR(26)` PK (ULID).
-- `uploaded_by`: `CHAR(26)` FK references `users(id)` ON DELETE SET NULL.
+- `uploaded_by`: `CHAR(26)` NOT NULL FK references `users(id)` ON DELETE RESTRICT.
 - `filename`: `VARCHAR(255)` NOT NULL.
-- `storage_disk`: `ENUM('local', 's3', 'r2')` NOT NULL.
-- `storage_key`: `VARCHAR(500)` NOT NULL UNIQUE.
+- `storage_disk`: `VARCHAR(255)` NOT NULL.
+- `storage_key`: `VARCHAR(1024)` NOT NULL.
 - `url`: `VARCHAR(500)` NOT NULL.
 - `mime_type`: `VARCHAR(100)` NOT NULL.
 - `size`: `BIGINT` NOT NULL.
@@ -179,30 +179,35 @@ Centralized media asset library.
 Article content management.
 
 - `id`: `CHAR(26)` PK (ULID).
-- `author_id`: `CHAR(26)` FK references `users(id)` ON DELETE CASCADE.
-- `category_id`: `CHAR(26)` NULL FK references `categories(id)` ON DELETE SET NULL.
+- `author_id`: `CHAR(26)` NOT NULL FK references `users(id)` ON DELETE RESTRICT.
+- `category_id`: `CHAR(26)` NULL FK references `article_categories(id)` ON DELETE RESTRICT.
 - `featured_image_id`: `CHAR(26)` NULL FK references `media(id)` ON DELETE SET NULL.
 - `og_image_id`: `CHAR(26)` NULL FK references `media(id)` ON DELETE SET NULL.
 - `title`: `VARCHAR(255)` NOT NULL.
-- `slug`: `VARCHAR(280)` NOT NULL UNIQUE.
+- `slug`: `VARCHAR(255)` NOT NULL UNIQUE (`uq_articles_slug`).
 - `excerpt`: `TEXT` NULL.
 - `content`: `LONGTEXT` NOT NULL (Clean sanitized HTML).
 - `status`: `ENUM('draft', 'scheduled', 'published', 'archived')` NOT NULL DEFAULT `'draft'`.
 - `is_featured`: `BOOLEAN` NOT NULL DEFAULT `FALSE`.
-- `reading_time_minutes`: `INT` NOT NULL DEFAULT 0.
-- `views_count`: `BIGINT` NOT NULL DEFAULT 0.
 - `scheduled_at`: `DATETIME` NULL.
 - `published_at`: `DATETIME` NULL.
-- `deleted_at`: `DATETIME` NULL (Soft delete).
+- `meta_title`: `VARCHAR(255)` NULL.
+- `meta_description`: `TEXT` NULL.
+- `canonical_url`: `VARCHAR(500)` NULL.
+- `robots_index`: `BOOLEAN` NOT NULL DEFAULT `TRUE`.
+- `robots_follow`: `BOOLEAN` NOT NULL DEFAULT `TRUE`.
+- `meta`: `JSON` NULL.
 - `created_at`: `DATETIME` NOT NULL.
 - `updated_at`: `DATETIME` NOT NULL.
+- `deleted_at`: `DATETIME` NULL (Soft delete).
 
-#### `article_tags`
+#### `article_tag_pivots`
 
 Pivot table for article tags.
 
 - `article_id`: `CHAR(26)` FK references `articles(id)` ON DELETE CASCADE.
-- `tag_id`: `CHAR(26)` FK references `tags(id)` ON DELETE CASCADE.
+- `tag_id`: `CHAR(26)` FK references `article_tags(id)` ON DELETE CASCADE.
+- `created_at`: `DATETIME` NOT NULL.
 - Primary Key: `(article_id, tag_id)`.
 
 #### `article_media`
@@ -260,12 +265,12 @@ Hourly aggregated engagement rollups per article.
 - `updated_at`: `DATETIME` NOT NULL.
 - Unique Key: `(article_id, analytics_date)`.
 
-#### rticle_related
+#### article_related
 
 Pivot table for manually curated related articles.
 
-- rticle_id: CHAR(26) FK references rticles(id) ON DELETE CASCADE.
-- elated_article_id: CHAR(26) FK references rticles(id) ON DELETE CASCADE.
+- article_id: CHAR(26) FK references articles(id) ON DELETE CASCADE.
+- related_article_id: CHAR(26) FK references articles(id) ON DELETE CASCADE.
 - created_at: DATETIME NOT NULL.
 - Primary Key: (article_id, related_article_id).
 

@@ -118,7 +118,7 @@ func (r *sqlArticleRepository) Create(ctx context.Context, article *models.Artic
 
 	// Link Tags
 	for _, tagID := range tagIDs {
-		if err := qtx.AddArticleTag(ctx, sqlc.AddArticleTagParams{
+		if err := qtx.AddArticleTagPivot(ctx, sqlc.AddArticleTagPivotParams{
 			ArticleID: article.ID,
 			TagID:     tagID,
 			CreatedAt: now,
@@ -128,52 +128,35 @@ func (r *sqlArticleRepository) Create(ctx context.Context, article *models.Artic
 	}
 
 	// Link Extracted Media (only insert IDs that exist in media table to avoid FK violations)
-	if len(mediaIDs) > 0 {
-		mediaIDs = utils.DeduplicateStrings(mediaIDs)
-		placeholders := make([]string, len(mediaIDs))
-		queryArgs := make([]interface{}, len(mediaIDs))
-		for i, id := range mediaIDs {
-			placeholders[i] = "?"
-			queryArgs[i] = id
-		}
-		rows, err := tx.QueryContext(ctx, fmt.Sprintf("SELECT id FROM media WHERE id IN (%s)", strings.Join(placeholders, ",")), queryArgs...)
-		if err != nil {
-			return err
-		}
-		validMediaIDs := make(map[string]bool)
-		for rows.Next() {
-			var validID string
-			if err := rows.Scan(&validID); err == nil {
-				validMediaIDs[validID] = true
-			}
-		}
-		rows.Close()
-
-		for _, mediaID := range mediaIDs {
-			if validMediaIDs[mediaID] {
-				if err := qtx.AddArticleMedia(ctx, sqlc.AddArticleMediaParams{
-					ArticleID: article.ID,
-					MediaID:   mediaID,
-					CreatedAt: now,
-				}); err != nil {
-					return err
-				}
+	if validMediaIDs, err := filterExistingMediaIDs(ctx, tx, mediaIDs); err != nil {
+		return err
+	} else {
+		for _, mediaID := range validMediaIDs {
+			if err := qtx.AddArticleMedia(ctx, sqlc.AddArticleMediaParams{
+				ArticleID: article.ID,
+				MediaID:   mediaID,
+				CreatedAt: now,
+			}); err != nil {
+				return err
 			}
 		}
 	}
 
-	// Link Related Articles
-	relatedIDs = utils.DeduplicateStrings(relatedIDs)
-	for _, relatedID := range relatedIDs {
-		if relatedID == article.ID {
-			continue
-		}
-		if err := qtx.AddRelatedArticle(ctx, sqlc.AddRelatedArticleParams{
-			ArticleID:        article.ID,
-			RelatedArticleID: relatedID,
-			CreatedAt:        now,
-		}); err != nil {
-			return err
+	// Link Related Articles (only insert IDs of non-deleted existing articles to avoid FK violations)
+	if validRelatedIDs, err := filterExistingArticleIDs(ctx, tx, relatedIDs); err != nil {
+		return err
+	} else {
+		for _, relatedID := range validRelatedIDs {
+			if relatedID == article.ID {
+				continue
+			}
+			if err := qtx.AddRelatedArticle(ctx, sqlc.AddRelatedArticleParams{
+				ArticleID:        article.ID,
+				RelatedArticleID: relatedID,
+				CreatedAt:        now,
+			}); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -274,11 +257,11 @@ func (r *sqlArticleRepository) Update(
 	}
 
 	// Sync tags: Delete and re-insert
-	if err := qtx.DeleteArticleTags(ctx, article.ID); err != nil {
+	if err := qtx.DeleteArticleTagPivots(ctx, article.ID); err != nil {
 		return err
 	}
 	for _, tagID := range tagIDs {
-		if err := qtx.AddArticleTag(ctx, sqlc.AddArticleTagParams{
+		if err := qtx.AddArticleTagPivot(ctx, sqlc.AddArticleTagPivotParams{
 			ArticleID: article.ID,
 			TagID:     tagID,
 			CreatedAt: now,
@@ -291,55 +274,38 @@ func (r *sqlArticleRepository) Update(
 	if err := qtx.DeleteArticleMedia(ctx, article.ID); err != nil {
 		return err
 	}
-	if len(mediaIDs) > 0 {
-		mediaIDs = utils.DeduplicateStrings(mediaIDs)
-		placeholders := make([]string, len(mediaIDs))
-		queryArgs := make([]interface{}, len(mediaIDs))
-		for i, id := range mediaIDs {
-			placeholders[i] = "?"
-			queryArgs[i] = id
-		}
-		rows, err := tx.QueryContext(ctx, fmt.Sprintf("SELECT id FROM media WHERE id IN (%s)", strings.Join(placeholders, ",")), queryArgs...)
-		if err != nil {
-			return err
-		}
-		validMediaIDs := make(map[string]bool)
-		for rows.Next() {
-			var validID string
-			if err := rows.Scan(&validID); err == nil {
-				validMediaIDs[validID] = true
-			}
-		}
-		rows.Close()
-
-		for _, mediaID := range mediaIDs {
-			if validMediaIDs[mediaID] {
-				if err := qtx.AddArticleMedia(ctx, sqlc.AddArticleMediaParams{
-					ArticleID: article.ID,
-					MediaID:   mediaID,
-					CreatedAt: now,
-				}); err != nil {
-					return err
-				}
+	if validMediaIDs, err := filterExistingMediaIDs(ctx, tx, mediaIDs); err != nil {
+		return err
+	} else {
+		for _, mediaID := range validMediaIDs {
+			if err := qtx.AddArticleMedia(ctx, sqlc.AddArticleMediaParams{
+				ArticleID: article.ID,
+				MediaID:   mediaID,
+				CreatedAt: now,
+			}); err != nil {
+				return err
 			}
 		}
 	}
 
-	// Sync related: Delete and re-insert
+	// Sync related: Delete and re-insert (only insert IDs of non-deleted existing articles to avoid FK violations)
 	if err := qtx.DeleteRelatedArticles(ctx, article.ID); err != nil {
 		return err
 	}
-	relatedIDs = utils.DeduplicateStrings(relatedIDs)
-	for _, relatedID := range relatedIDs {
-		if relatedID == article.ID {
-			continue
-		}
-		if err := qtx.AddRelatedArticle(ctx, sqlc.AddRelatedArticleParams{
-			ArticleID:        article.ID,
-			RelatedArticleID: relatedID,
-			CreatedAt:        now,
-		}); err != nil {
-			return err
+	if validRelatedIDs, err := filterExistingArticleIDs(ctx, tx, relatedIDs); err != nil {
+		return err
+	} else {
+		for _, relatedID := range validRelatedIDs {
+			if relatedID == article.ID {
+				continue
+			}
+			if err := qtx.AddRelatedArticle(ctx, sqlc.AddRelatedArticleParams{
+				ArticleID:        article.ID,
+				RelatedArticleID: relatedID,
+				CreatedAt:        now,
+			}); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -482,7 +448,7 @@ func (r *sqlArticleRepository) ListPublic(ctx context.Context, filter models.Art
 	}
 
 	if filter.TagSlug != "" {
-		whereClauses = append(whereClauses, "EXISTS (SELECT 1 FROM article_tags at INNER JOIN tags t ON at.tag_id = t.id WHERE at.article_id = a.id AND t.slug = ?)")
+		whereClauses = append(whereClauses, "EXISTS (SELECT 1 FROM article_tag_pivots at INNER JOIN article_tags t ON at.tag_id = t.id WHERE at.article_id = a.id AND t.slug = ?)")
 		args = append(args, filter.TagSlug)
 	}
 
@@ -497,7 +463,7 @@ func (r *sqlArticleRepository) ListPublic(ctx context.Context, filter models.Art
 	countQuery := fmt.Sprintf(`
 		SELECT COUNT(*)
 		FROM articles a
-		LEFT JOIN categories c ON a.category_id = c.id
+		LEFT JOIN article_categories c ON a.category_id = c.id
 		WHERE %s`, whereSQL)
 
 	var totalItems int64
@@ -529,7 +495,7 @@ func (r *sqlArticleRepository) ListPublic(ctx context.Context, filter models.Art
 			COALESCE((SELECT SUM(total_views) FROM article_daily_analytics WHERE article_id = a.id), 0) AS total_views
 		FROM articles a
 		LEFT JOIN users u ON a.author_id = u.id
-		LEFT JOIN categories c ON a.category_id = c.id
+		LEFT JOIN article_categories c ON a.category_id = c.id
 		LEFT JOIN media mf ON a.featured_image_id = mf.id
 		LEFT JOIN media mo ON a.og_image_id = mo.id
 		WHERE %s
@@ -583,7 +549,7 @@ func (r *sqlArticleRepository) ListAdmin(ctx context.Context, filter models.Arti
 	}
 
 	if filter.TagSlug != "" {
-		whereClauses = append(whereClauses, "EXISTS (SELECT 1 FROM article_tags at INNER JOIN tags t ON at.tag_id = t.id WHERE at.article_id = a.id AND t.slug = ?)")
+		whereClauses = append(whereClauses, "EXISTS (SELECT 1 FROM article_tag_pivots at INNER JOIN article_tags t ON at.tag_id = t.id WHERE at.article_id = a.id AND t.slug = ?)")
 		args = append(args, filter.TagSlug)
 	}
 
@@ -598,7 +564,7 @@ func (r *sqlArticleRepository) ListAdmin(ctx context.Context, filter models.Arti
 	countQuery := fmt.Sprintf(`
 		SELECT COUNT(*)
 		FROM articles a
-		LEFT JOIN categories c ON a.category_id = c.id
+		LEFT JOIN article_categories c ON a.category_id = c.id
 		WHERE %s`, whereSQL)
 
 	var totalItems int64
@@ -630,7 +596,7 @@ func (r *sqlArticleRepository) ListAdmin(ctx context.Context, filter models.Arti
 			COALESCE((SELECT SUM(total_views) FROM article_daily_analytics WHERE article_id = a.id), 0) AS total_views
 		FROM articles a
 		LEFT JOIN users u ON a.author_id = u.id
-		LEFT JOIN categories c ON a.category_id = c.id
+		LEFT JOIN article_categories c ON a.category_id = c.id
 		LEFT JOIN media mf ON a.featured_image_id = mf.id
 		LEFT JOIN media mo ON a.og_image_id = mo.id
 		WHERE %s
@@ -670,8 +636,8 @@ func (r *sqlArticleRepository) populateBatchTags(ctx context.Context, articles [
 
 	query := fmt.Sprintf(`
 		SELECT at.article_id, t.id, t.name, t.slug, t.created_at, t.updated_at
-		FROM article_tags at
-		INNER JOIN tags t ON at.tag_id = t.id
+		FROM article_tag_pivots at
+		INNER JOIN article_tags t ON at.tag_id = t.id
 		WHERE at.article_id IN (%s)
 		ORDER BY t.name ASC`, strings.Join(placeholders, ","))
 
@@ -684,7 +650,7 @@ func (r *sqlArticleRepository) populateBatchTags(ctx context.Context, articles [
 	for rows.Next() {
 		var (
 			articleID string
-			t         models.Tag
+			t         models.ArticleTag
 		)
 		if err := rows.Scan(&articleID, &t.ID, &t.Name, &t.Slug, &t.CreatedAt, &t.UpdatedAt); err != nil {
 			continue
@@ -700,11 +666,11 @@ func (r *sqlArticleRepository) populateBatchTags(ctx context.Context, articles [
 
 func (r *sqlArticleRepository) populateRelations(ctx context.Context, a *models.Article) {
 	// Tags
-	tagRows, err := r.q.GetTagsByArticleID(ctx, a.ID)
+	tagRows, err := r.q.GetArticleTagsByArticleID(ctx, a.ID)
 	if err == nil {
-		tags := make([]models.Tag, len(tagRows))
+		tags := make([]models.ArticleTag, len(tagRows))
 		for i, tr := range tagRows {
-			tags[i] = models.Tag{
+			tags[i] = models.ArticleTag{
 				ID:        tr.ID,
 				Name:      tr.Name,
 				Slug:      tr.Slug,
@@ -864,7 +830,7 @@ func (r *sqlArticleRepository) mapArticleRow(row sqlc.GetArticleByIDRow) *models
 }
 
 func (r *sqlArticleRepository) scanArticles(rows *sql.Rows) ([]models.Article, error) {
-	var articles []models.Article
+	articles := make([]models.Article, 0)
 
 	for rows.Next() {
 		var (
@@ -980,4 +946,52 @@ func (r *sqlArticleRepository) scanArticles(rows *sql.Rows) ([]models.Article, e
 	}
 
 	return articles, nil
+}
+
+func filterExistingMediaIDs(ctx context.Context, tx *sql.Tx, ids []string) ([]string, error) {
+	return filterExistingIDs(ctx, tx, "SELECT id FROM media WHERE id IN (%s)", ids)
+}
+
+func filterExistingArticleIDs(ctx context.Context, tx *sql.Tx, ids []string) ([]string, error) {
+	return filterExistingIDs(ctx, tx, "SELECT id FROM articles WHERE deleted_at IS NULL AND id IN (%s)", ids)
+}
+
+// filterExistingIDs returns deduplicated IDs from ids that exist according to queryFmt (containing one %s placeholder list).
+func filterExistingIDs(ctx context.Context, tx *sql.Tx, queryFmt string, ids []string) ([]string, error) {
+	ids = utils.DeduplicateStrings(ids)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	placeholders := make([]string, len(ids))
+	queryArgs := make([]interface{}, len(ids))
+	for i, id := range ids {
+		placeholders[i] = "?"
+		queryArgs[i] = id
+	}
+
+	rows, err := tx.QueryContext(ctx, fmt.Sprintf(queryFmt, strings.Join(placeholders, ",")), queryArgs...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	validSet := make(map[string]bool)
+	for rows.Next() {
+		var validID string
+		if err := rows.Scan(&validID); err == nil {
+			validSet[validID] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	validIDs := make([]string, 0, len(validSet))
+	for _, id := range ids {
+		if validSet[id] {
+			validIDs = append(validIDs, id)
+		}
+	}
+	return validIDs, nil
 }

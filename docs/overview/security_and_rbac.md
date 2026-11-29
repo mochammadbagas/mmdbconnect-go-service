@@ -1,7 +1,7 @@
 # Security Architecture & Role-Based Access Control (RBAC)
 
-**Document Type:** Security Specification & Authorization Guide  
-**Target Audience:** Backend Engineers, Security Auditors, and Frontend Developers  
+**Document Type:** Security Specification & Authorization Guide
+**Target Audience:** Backend Engineers, Security Auditors, and Frontend Developers
 **Standards:** RFC 6749 (OAuth 2.0), RFC 7519 (JWT), RFC 9106 (Argon2id), OWASP ASVS 4.0
 
 ---
@@ -118,8 +118,8 @@ Permissions follow a standardized dot-notated syntax:
 - `roles.read`, `roles.create`, `roles.update`, `roles.delete`
 - `permissions.read`, `permissions.create`, `permissions.update`, `permissions.delete`
 - `articles.read`, `articles.create`, `articles.update`, `articles.delete`
-- `categories.manage`
-- `tags.read`, `tags.manage`
+- `article_categories.manage`
+- `article_tags.read`, `article_tags.create`, `article_tags.update`, `article_tags.delete`
 - `media.upload`, `media.read`, `media.delete`
 - `analytics.read`
 - `settings.manage`
@@ -217,4 +217,4 @@ All HTTP responses carry standard OWASP security headers injected via `middlewar
 
 ### 6.3. Strict Route Parameter & ULID Validation
 
-All handlers serving parameterized routes (`/users/{id}`, `/admin/articles/{id}`, `/admin/roles/{id}`, `/admin/permissions/{id}`, `/admin/media/{id}`) validate the input format using `utils.IsValidULID`. Malformed or non-Crockford Base32 parameters are rejected immediately with HTTP 400 `INVALID_ID`, shielding database queries from executing against malformed identifiers.
+All handlers serving parameterized routes (`/users/{id}`, `/admin/articles/{id}`, `/admin/article-categories/{id}`, `/admin/article-tags/{id}`, `/admin/roles/{id}`, `/admin/permissions/{id}`, `/admin/media/{id}`) validate the input format using `utils.IsValidULID`. Malformed or non-Crockford Base32 parameters are rejected immediately with HTTP 400 `INVALID_ID`, shielding database queries from executing against malformed identifiers.

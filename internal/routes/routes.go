@@ -28,9 +28,9 @@ func Setup(
 	userHandler *handlers.UserHandler,
 	adminArticleHandler *handlers.AdminArticleHandler,
 	publicArticleHandler *handlers.PublicArticleHandler,
-	adminCategoryHandler *handlers.AdminCategoryHandler,
-	publicCategoryHandler *handlers.PublicCategoryHandler,
-	tagHandler *handlers.TagHandler,
+	adminArticleCategoryHandler *handlers.AdminArticleCategoryHandler,
+	publicArticleCategoryHandler *handlers.PublicArticleCategoryHandler,
+	articleTagHandler *handlers.ArticleTagHandler,
 	mediaHandler *handlers.MediaHandler,
 	analyticsHandler *handlers.AnalyticsHandler,
 	roleHandler *handlers.RoleHandler,
@@ -106,7 +106,7 @@ func Setup(
 	r.Get("/blog/{slug}", publicArticleHandler.Get)
 	r.Get("/articles/{slug}", publicArticleHandler.Get)
 	r.Get("/journal/{slug}", publicArticleHandler.Get)
-	r.Get("/categories/{slug}", publicCategoryHandler.ListArticlesByCategory)
+	r.Get("/article-categories/{slug}", publicArticleCategoryHandler.ListArticlesByCategory)
 
 	// API v1 Routes
 	r.Route("/api/v1", func(v1 chi.Router) {
@@ -126,10 +126,10 @@ func Setup(
 		)
 		v1.With(analyticsLimiter).Post("/articles/{id}/analytics", analyticsHandler.RecordEvent)
 
-		v1.Get("/categories", publicCategoryHandler.List)
-		v1.Get("/categories/{slug}/articles", publicCategoryHandler.ListArticlesByCategory)
+		v1.Get("/article-categories", publicArticleCategoryHandler.List)
+		v1.Get("/article-categories/{slug}/articles", publicArticleCategoryHandler.ListArticlesByCategory)
 
-		v1.Get("/tags", tagHandler.List)
+		v1.Get("/article-tags", articleTagHandler.ListPublic)
 
 		// Shared rate limiter for sensitive authentication & token verification endpoints
 		authLimiter := httprate.LimitBy(
@@ -199,19 +199,19 @@ func Setup(
 			admin.With(middleware.RequirePermission("articles.read", userRepo)).Get("/articles/{id}/revisions", adminArticleHandler.ListRevisions)
 			admin.With(middleware.RequirePermission("analytics.read", userRepo)).Get("/articles/{id}/analytics", analyticsHandler.GetArticleAnalytics)
 
-			// Categories CRUD
-			admin.With(middleware.RequirePermission("categories.manage", userRepo)).Get("/categories", adminCategoryHandler.List)
-			admin.With(middleware.RequirePermission("categories.manage", userRepo)).Post("/categories", adminCategoryHandler.Create)
-			admin.With(middleware.RequirePermission("categories.manage", userRepo)).Get("/categories/{id}", adminCategoryHandler.Get)
-			admin.With(middleware.RequirePermission("categories.manage", userRepo)).Put("/categories/{id}", adminCategoryHandler.Update)
-			admin.With(middleware.RequirePermission("categories.manage", userRepo)).Delete("/categories/{id}", adminCategoryHandler.Delete)
+			// Article Categories CRUD
+			admin.With(middleware.RequirePermission("article_categories.manage", userRepo)).Get("/article-categories", adminArticleCategoryHandler.List)
+			admin.With(middleware.RequirePermission("article_categories.manage", userRepo)).Post("/article-categories", adminArticleCategoryHandler.Create)
+			admin.With(middleware.RequirePermission("article_categories.manage", userRepo)).Get("/article-categories/{id}", adminArticleCategoryHandler.Get)
+			admin.With(middleware.RequirePermission("article_categories.manage", userRepo)).Put("/article-categories/{id}", adminArticleCategoryHandler.Update)
+			admin.With(middleware.RequirePermission("article_categories.manage", userRepo)).Delete("/article-categories/{id}", adminArticleCategoryHandler.Delete)
 
-			// Tags CRUD
-			admin.With(middleware.RequirePermission("tags.read", userRepo)).Get("/tags", tagHandler.List)
-			admin.With(middleware.RequirePermission("tags.create", userRepo)).Post("/tags", tagHandler.Create)
-			admin.With(middleware.RequirePermission("tags.read", userRepo)).Get("/tags/{id}", tagHandler.Get)
-			admin.With(middleware.RequirePermission("tags.update", userRepo)).Put("/tags/{id}", tagHandler.Update)
-			admin.With(middleware.RequirePermission("tags.delete", userRepo)).Delete("/tags/{id}", tagHandler.Delete)
+			// Article Tags CRUD
+			admin.With(middleware.RequirePermission("article_tags.read", userRepo)).Get("/article-tags", articleTagHandler.List)
+			admin.With(middleware.RequirePermission("article_tags.create", userRepo)).Post("/article-tags", articleTagHandler.Create)
+			admin.With(middleware.RequirePermission("article_tags.read", userRepo)).Get("/article-tags/{id}", articleTagHandler.Get)
+			admin.With(middleware.RequirePermission("article_tags.update", userRepo)).Put("/article-tags/{id}", articleTagHandler.Update)
+			admin.With(middleware.RequirePermission("article_tags.delete", userRepo)).Delete("/article-tags/{id}", articleTagHandler.Delete)
 
 			// Media Library Management (Replaces old /upload)
 			admin.With(middleware.RequirePermission("media.read", userRepo)).Get("/media", mediaHandler.List)

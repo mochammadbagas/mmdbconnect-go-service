@@ -66,4 +66,20 @@ func TestGenerateSlug(t *testing.T) {
 			t.Errorf("expected slug not to end with hyphen, got %q", got)
 		}
 	})
+
+	t.Run("Custom fallback prefix and max length", func(t *testing.T) {
+		got := GenerateSlugWithPrefix("🚀🔥", "article-tag", 100)
+		if !strings.HasPrefix(got, "article-tag-") {
+			t.Errorf("expected slug to start with 'article-tag-', got %q", got)
+		}
+
+		longTag := strings.Repeat("golang-backend-", 15)
+		capped := GenerateSlugWithPrefix(longTag, "article-tag", 100)
+		if len(capped) > 100 {
+			t.Errorf("expected slug length <= 100, got %d", len(capped))
+		}
+		if strings.HasSuffix(capped, "-") {
+			t.Errorf("expected capped slug not to end with hyphen, got %q", capped)
+		}
+	})
 }

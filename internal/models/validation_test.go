@@ -244,13 +244,13 @@ func TestCreateRoleInputValidation(t *testing.T) {
 	}
 }
 
-func TestCategoryInputValidation(t *testing.T) {
-	empty := CategoryInput{}
+func TestArticleCategoryInputValidation(t *testing.T) {
+	empty := ArticleCategoryInput{}
 	if err := empty.Validate(); err == nil {
-		t.Fatal("expected error for empty CategoryInput")
+		t.Fatal("expected error for empty ArticleCategoryInput")
 	}
 
-	invalidSlug := CategoryInput{
+	invalidSlug := ArticleCategoryInput{
 		Name: "Tech Category",
 		Slug: "Invalid Slug With Spaces",
 	}
@@ -258,12 +258,35 @@ func TestCategoryInputValidation(t *testing.T) {
 		t.Fatal("expected error for invalid slug")
 	}
 
-	valid := CategoryInput{
+	valid := ArticleCategoryInput{
 		Name: "Tech Category",
 		Slug: "tech-category",
 	}
 	if err := valid.Validate(); err != nil {
-		t.Fatalf("expected valid CategoryInput to pass, got %v", err)
+		t.Fatalf("expected valid ArticleCategoryInput to pass, got %v", err)
+	}
+}
+
+func TestArticleTagInputValidation(t *testing.T) {
+	empty := ArticleTagInput{}
+	if err := empty.Validate(); err == nil {
+		t.Fatal("expected error for empty ArticleTagInput")
+	}
+
+	invalidSlug := ArticleTagInput{
+		Name: "Go",
+		Slug: "Invalid Tag Slug",
+	}
+	if err := invalidSlug.Validate(); err == nil {
+		t.Fatal("expected error for invalid tag slug")
+	}
+
+	valid := ArticleTagInput{
+		Name: "Go",
+		Slug: "go",
+	}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("expected valid ArticleTagInput to pass, got %v", err)
 	}
 }
 

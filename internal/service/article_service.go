@@ -30,14 +30,14 @@ type ArticleServiceInterface interface {
 
 type ArticleService struct {
 	articleRepo  repository.ArticleRepository
-	categoryRepo repository.CategoryRepository
-	tagRepo      repository.TagRepository
+	categoryRepo repository.ArticleCategoryRepository
+	tagRepo      repository.ArticleTagRepository
 }
 
 func NewArticleService(
 	articleRepo repository.ArticleRepository,
-	categoryRepo repository.CategoryRepository,
-	tagRepo repository.TagRepository,
+	categoryRepo repository.ArticleCategoryRepository,
+	tagRepo repository.ArticleTagRepository,
 ) *ArticleService {
 	return &ArticleService{
 		articleRepo:  articleRepo,
@@ -65,7 +65,7 @@ func (s *ArticleService) Create(ctx context.Context, authorID string, input mode
 
 	if input.CategoryID != nil && *input.CategoryID != "" {
 		if _, err := s.categoryRepo.GetByID(ctx, *input.CategoryID); err != nil {
-			return nil, ErrCategoryNotFound
+			return nil, ErrArticleCategoryNotFound
 		}
 	}
 
@@ -165,7 +165,7 @@ func (s *ArticleService) Update(ctx context.Context, id string, userID string, i
 
 	if input.CategoryID != nil && *input.CategoryID != "" {
 		if _, err := s.categoryRepo.GetByID(ctx, *input.CategoryID); err != nil {
-			return nil, ErrCategoryNotFound
+			return nil, ErrArticleCategoryNotFound
 		}
 	}
 

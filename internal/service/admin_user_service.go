@@ -125,6 +125,9 @@ func (s *AdminUserService) UpdateUser(ctx context.Context, id string, input mode
 
 	if input.FullName != "" || input.Bio != nil || input.PhoneNumber != nil {
 		profile, err := s.profileRepo.GetByUserID(ctx, id)
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			return nil, err
+		}
 		if err == nil && profile != nil {
 			if input.FullName != "" {
 				profile.FullName = input.FullName
@@ -135,18 +138,22 @@ func (s *AdminUserService) UpdateUser(ctx context.Context, id string, input mode
 			if input.PhoneNumber != nil {
 				profile.PhoneNumber = input.PhoneNumber
 			}
-			_ = s.profileRepo.Update(ctx, profile)
+			if err := s.profileRepo.Update(ctx, profile); err != nil {
+				return nil, err
+			}
 		} else {
 			fullName := input.FullName
 			if fullName == "" {
 				fullName = input.Username
 			}
-			_ = s.profileRepo.Create(ctx, &models.UserProfile{
+			if err := s.profileRepo.Create(ctx, &models.UserProfile{
 				UserID:      id,
 				FullName:    fullName,
 				Bio:         input.Bio,
 				PhoneNumber: input.PhoneNumber,
-			})
+			}); err != nil {
+				return nil, err
+			}
 		}
 	}
 

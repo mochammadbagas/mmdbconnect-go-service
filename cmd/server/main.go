@@ -81,6 +81,7 @@ func main() {
 	articleTagSvc := service.NewArticleTagService(articleTagRepo)
 	mediaSvc := service.NewMediaService(mediaRepo, storageSvc, cfg)
 	articleSvc := service.NewArticleService(articleRepo, articleCategoryRepo, articleTagRepo)
+	articleSvc.SetMediaRepository(mediaRepo)
 	analyticsSvc := service.NewAnalyticsService(analyticsRepo, articleRepo, cfg.JWTSecret)
 	rbacSvc := service.NewRBACService(roleRepo, permRepo)
 	adminUserSvc := service.NewAdminUserService(userRepo, profileRepo, roleRepo, refreshTokenRepo)

@@ -31,6 +31,13 @@ func (i *AnalyticsEventInput) Validate() error {
 	i.EventID = strings.TrimSpace(i.EventID)
 	if i.EventID == "" {
 		v.Add("event_id", utils.ErrCodeRequired, "event_id is required for idempotency")
+	} else if len(i.EventID) > 100 {
+		v.Add("event_id", utils.ErrCodeTooLong, "event_id must not exceed 100 characters")
+	}
+
+	i.SessionID = strings.TrimSpace(i.SessionID)
+	if len(i.SessionID) > 64 {
+		v.Add("session_id", utils.ErrCodeTooLong, "session_id must not exceed 64 characters")
 	}
 
 	i.EventType = strings.TrimSpace(strings.ToLower(i.EventType))

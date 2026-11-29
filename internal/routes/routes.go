@@ -3,7 +3,6 @@ package routes
 import (
 	"context"
 	"database/sql"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -42,7 +41,7 @@ func Setup(
 
 	// Global Middlewares
 	r.Use(chimiddleware.RequestID)
-	r.Use(chimiddleware.RealIP)
+	r.Use(middleware.TrustedClientIP(cfg.TrustedProxies))
 	r.Use(middleware.Logger(cfg))
 	r.Use(middleware.Recoverer())
 	r.Use(chimiddleware.Timeout(30 * time.Second))
@@ -251,11 +250,7 @@ func Setup(
 }
 
 func clientIPKey(r *http.Request) (string, error) {
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
-	return httprate.CanonicalizeIP(ip), nil
+	return httprate.CanonicalizeIP(middleware.GetClientIP(r)), nil
 }
 
 // noDirListingFS wraps an http.FileSystem to prevent directory browsing.

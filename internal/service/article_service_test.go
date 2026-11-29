@@ -264,3 +264,86 @@ func TestArticleService_CRUDAndSoftDeleteSlugReuse(t *testing.T) {
 		t.Errorf("BUG-03 REGRESSION: expected fallback slug starting with 'article-', got %q", artC.Slug)
 	}
 }
+
+type mockMediaRepoForArticleTest struct {
+	medias map[string]*models.Media
+}
+
+func (m *mockMediaRepoForArticleTest) Create(ctx context.Context, media *models.Media) error {
+	m.medias[media.ID] = media
+	return nil
+}
+func (m *mockMediaRepoForArticleTest) GetByID(ctx context.Context, id string) (*models.Media, error) {
+	if item, ok := m.medias[id]; ok {
+		return item, nil
+	}
+	return nil, repository.ErrMediaNotFound
+}
+func (m *mockMediaRepoForArticleTest) List(ctx context.Context, limit, offset int32) ([]models.Media, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockMediaRepoForArticleTest) Delete(ctx context.Context, id string) error { return nil }
+func (m *mockMediaRepoForArticleTest) IsInUse(ctx context.Context, id string) (bool, error) {
+	return false, nil
+}
+
+func TestArticleService_MediaCheckAndStatusTransitions(t *testing.T) {
+	articleRepo := newMockArticleRepo()
+	categoryRepo := newMockArticleCategoryRepo()
+	tagRepo := &mockArticleTagRepo{}
+	mediaRepo := &mockMediaRepoForArticleTest{medias: make(map[string]*models.Media)}
+
+	svc := service.NewArticleService(articleRepo, categoryRepo, tagRepo)
+	svc.SetMediaRepository(mediaRepo)
+	ctx := context.Background()
+
+	// 1. Missing featured_image_id -> ErrMediaNotFound (AUD-05)
+	missingMediaID := utils.NewULID()
+	_, err := svc.Create(ctx, "author-1", models.CreateArticleInput{
+		Title:           "With Missing Media",
+		Content:         "<p>Body</p>",
+		FeaturedImageID: &missingMediaID,
+		Status:          models.StatusDraft,
+	})
+	if !errors.Is(err, service.ErrMediaNotFound) {
+		t.Fatalf("expected ErrMediaNotFound for missing featured_image_id, got %v", err)
+	}
+
+	// 2. Status transition: published -> scheduled -> draft -> published (AUD-09b)
+	pastPublished := time.Now().UTC().Add(-48 * time.Hour)
+	created, err := svc.Create(ctx, "author-1", models.CreateArticleInput{
+		Title:       "Lifecycle Article",
+		Content:     "<p>Lifecycle body</p>",
+		Status:      models.StatusPublished,
+		PublishedAt: &pastPublished,
+	})
+	if err != nil {
+		t.Fatalf("failed to create article: %v", err)
+	}
+
+	nextWeek := time.Now().UTC().Add(7 * 24 * time.Hour)
+	scheduled, err := svc.Update(ctx, created.ID, "author-1", models.UpdateArticleInput{
+		Title:       created.Title,
+		Content:     created.Content,
+		Status:      models.StatusScheduled,
+		ScheduledAt: &nextWeek,
+	})
+	if err != nil {
+		t.Fatalf("failed to transition published -> scheduled: %v", err)
+	}
+	if scheduled.PublishedAt == nil || !scheduled.PublishedAt.Equal(nextWeek) {
+		t.Fatalf("expected PublishedAt to update to ScheduledAt (%v), got %v", nextWeek, scheduled.PublishedAt)
+	}
+
+	drafted, err := svc.Update(ctx, created.ID, "author-1", models.UpdateArticleInput{
+		Title:   created.Title,
+		Content: created.Content,
+		Status:  models.StatusDraft,
+	})
+	if err != nil {
+		t.Fatalf("failed to transition scheduled -> draft: %v", err)
+	}
+	if drafted.ScheduledAt != nil || drafted.PublishedAt != nil {
+		t.Fatalf("expected ScheduledAt & PublishedAt cleared on draft, got scheduled=%v published=%v", drafted.ScheduledAt, drafted.PublishedAt)
+	}
+}

@@ -45,8 +45,17 @@ func TestUserService_EmailChangeWorkflow(t *testing.T) {
 		NewEmail: "new@example.com",
 		Password: "wrongpassword",
 	})
-	if err == nil {
-		t.Fatal("expected error on incorrect password")
+	if !errors.Is(err, ErrIncorrectConfirmationPassword) {
+		t.Fatalf("expected ErrIncorrectConfirmationPassword, got: %v", err)
+	}
+
+	// 1b. Request change email to the same current email
+	err = svc.RequestEmailChange(ctx, user.ID, models.RequestEmailChangeInput{
+		NewEmail: "current@example.com",
+		Password: "password123",
+	})
+	if !errors.Is(err, ErrSameEmail) {
+		t.Fatalf("expected ErrSameEmail, got: %v", err)
 	}
 
 	// 2. Request change email with valid credentials

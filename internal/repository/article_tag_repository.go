@@ -172,12 +172,30 @@ func (r *sqlArticleTagRepository) Count(ctx context.Context) (int64, error) {
 }
 
 func (r *sqlArticleTagRepository) GetOrCreateTags(ctx context.Context, tagNames []string) ([]models.ArticleTag, error) {
+	return getOrCreateArticleTagsQTX(ctx, r.q, tagNames)
+}
+
+func getOrCreateArticleTagsQTX(ctx context.Context, qtx *sqlc.Queries, tagNames []string) ([]models.ArticleTag, error) {
 	if len(tagNames) == 0 {
 		return []models.ArticleTag{}, nil
 	}
 
+	v := utils.ValidationErrors{}
+	for _, rawName := range tagNames {
+		trimmed := strings.TrimSpace(rawName)
+		if trimmed == "" || len([]rune(trimmed)) < 2 {
+			v.Add("tags", utils.ErrCodeTooShort, "tag name must be at least 2 characters long")
+			return nil, v
+		}
+		if len(trimmed) > 100 {
+			v.Add("tags", utils.ErrCodeTooLong, "tag name must not exceed 100 characters")
+			return nil, v
+		}
+	}
+
 	seen := make(map[string]bool)
 	var result []models.ArticleTag
+	now := time.Now().UTC()
 
 	for _, rawName := range tagNames {
 		name := strings.TrimSpace(rawName)
@@ -190,28 +208,49 @@ func (r *sqlArticleTagRepository) GetOrCreateTags(ctx context.Context, tagNames 
 		}
 		seen[slug] = true
 
-		tag, err := r.GetBySlug(ctx, slug)
-		if err == nil && tag != nil {
-			result = append(result, *tag)
+		row, err := qtx.GetArticleTagBySlug(ctx, slug)
+		if err == nil {
+			result = append(result, models.ArticleTag{
+				ID:        row.ID,
+				Name:      row.Name,
+				Slug:      row.Slug,
+				CreatedAt: row.CreatedAt,
+				UpdatedAt: row.UpdatedAt,
+			})
 			continue
 		}
 
 		// Create tag on the fly
-		newTag := &models.ArticleTag{
-			ID:   utils.NewULID(),
-			Name: name,
-			Slug: slug,
-		}
-		if err := r.Create(ctx, newTag); err != nil {
-			// In case of parallel race condition
-			existing, getErr := r.GetBySlug(ctx, slug)
-			if getErr == nil && existing != nil {
-				result = append(result, *existing)
-				continue
+		newID := utils.NewULID()
+		if err := qtx.CreateArticleTag(ctx, sqlc.CreateArticleTagParams{
+			ID:        newID,
+			Name:      name,
+			Slug:      slug,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}); err != nil {
+			if IsDuplicateKeyError(err) {
+				existing, getErr := qtx.GetArticleTagBySlug(ctx, slug)
+				if getErr == nil {
+					result = append(result, models.ArticleTag{
+						ID:        existing.ID,
+						Name:      existing.Name,
+						Slug:      existing.Slug,
+						CreatedAt: existing.CreatedAt,
+						UpdatedAt: existing.UpdatedAt,
+					})
+					continue
+				}
 			}
 			return nil, err
 		}
-		result = append(result, *newTag)
+		result = append(result, models.ArticleTag{
+			ID:        newID,
+			Name:      name,
+			Slug:      slug,
+			CreatedAt: now,
+			UpdatedAt: now,
+		})
 	}
 
 	return result, nil

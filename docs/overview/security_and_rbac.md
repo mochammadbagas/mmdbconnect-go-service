@@ -136,13 +136,13 @@ r.Use(middleware.JWTAuthMiddleware(cfg.JWTSecret))
 r.With(middleware.RequirePermission("users.delete", userRepo)).Delete("/admin/users/{id}", handler.DeleteUser)
 ```
 
-### 3.3. Super Admin Wildcard Bypass (`*`)
+### 3.3. Super Admin Wildcard Bypass (`*`) & Live Status Verification
 
-Accounts possessing the `super_admin` role automatically bypass granular permission lookups. The `PermissionMiddleware` detects the `super_admin` role claim in the JWT and allows the request through without querying the database.
+Accounts possessing the `super_admin` role automatically bypass granular permission lookups. However, `middleware.RequirePermission` never trusts raw JWT claims alone: it verifies live user `status == 'active'` and checks `super_admin` role membership against the database (or the 1-minute `sync.Map` cache), ensuring suspended/inactive accounts or demoted admins are blocked immediately.
 
 ### 3.4. In-Memory Permission Caching with Automatic Invalidation
 
-To eliminate redundant database lookups on high-frequency admin endpoints, `middleware.RequirePermission` caches user permissions in an in-memory thread-safe `sync.Map` with a 1-minute TTL. Whenever an administrator modifies role assignments (`AssignUserRoles`) or permission bindings (`AssignPermissionsToRole`), `middleware.ClearUserPermissionCache` is called immediately, ensuring authorization changes take effect instantly across the system.
+To eliminate redundant database lookups on high-frequency admin endpoints, `middleware.RequirePermission` caches user active status, `super_admin` flag, and permissions in an in-memory thread-safe `sync.Map` with a 1-minute TTL. Whenever an administrator modifies role assignments (`AssignUserRoles`), user status (`UpdateUserStatus`), or permission bindings (`AssignPermissionsToRole`), `middleware.ClearUserPermissionCache` is called immediately, ensuring authorization changes take effect instantly across the system.
 
 ### 3.5. Dual-Layer Role Synchronization (`users.role` & `user_roles`)
 

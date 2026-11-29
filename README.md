@@ -1,8 +1,8 @@
 # mmdbconnect go service
 
-A production-grade, modular, and security-hardened RESTful API backend service for mmdbconnect built with **Go (Golang 1.25+)** and **MySQL 8.0+**. Designed with Clean Architecture, Domain-Driven Design (DDD) principles, decentralized ULID identifiers, modern JWT + Refresh Token Rotation (RTR), granular Role-Based Access Control (RBAC), and zero-Redis native background concurrency.
+A production-grade, modular, and security-hardened RESTful API backend service for mmdbconnect built with **Go (Golang 1.26+)** and **MySQL 8.0+**. Designed with Clean Architecture, Domain-Driven Design (DDD) principles, decentralized ULID identifiers, modern JWT + Refresh Token Rotation (RTR), granular Role-Based Access Control (RBAC), and zero-Redis native background concurrency.
 
-[![Go Version](https://img.shields.io/badge/Go-1.25+-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 [![Router](https://img.shields.io/badge/Router-Chi_v5-black?style=flat-square)](https://github.com/go-chi/chi)
 [![Database](https://img.shields.io/badge/Database-MySQL_8.0+-4479A1?style=flat-square&logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![Query Generator](https://img.shields.io/badge/Query_Builder-SQLC-007acc?style=flat-square)](https://sqlc.dev/)
@@ -44,7 +44,7 @@ The application enforces strict **Clean Architecture** and **Dependency Inversio
          │
          ▼
 [ Chi Router & Global Middlewares ]
-  ├── Request ID & RealIP Injection
+  ├── Request ID & Trusted Client IP Resolution (TRUSTED_PROXIES)
   ├── Structured Logger (slog) & Panic Recovery
   ├── OWASP Security Headers & CORS Preflight
   └── In-Memory Rate Limiting (httprate)
@@ -108,7 +108,7 @@ The application enforces strict **Clean Architecture** and **Dependency Inversio
 
 | Layer / Concern       | Technology           | Purpose                                               |
 | :-------------------- | :------------------- | :---------------------------------------------------- |
-| **Language Runtime**  | Go 1.25+             | High-performance compiled backend runtime             |
+| **Language Runtime**  | Go 1.26+             | High-performance compiled backend runtime             |
 | **HTTP Router**       | Chi v5.2             | Lightweight, composable `net/http` router             |
 | **Database**          | MySQL 8.0+           | Relational engine, InnoDB, `utf8mb4_0900_ai_ci`       |
 | **Schema Migrations** | golang-migrate v4.19 | Embedded migration runner (`db/embed.go`)             |

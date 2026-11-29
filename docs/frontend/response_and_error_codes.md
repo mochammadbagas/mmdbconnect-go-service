@@ -117,6 +117,8 @@ Frontend applications should switch on `code` rather than parsing error message 
 | `400 Bad Request`  | `INVALID_OR_EXPIRED_TOKEN`           | Password reset, email verification, or email change token is invalid or expired.       | Request a new verification or reset email.              |
 | `400 Bad Request`  | `TOKEN_ALREADY_USED`                 | Single-use verification, reset, or email-change token has already been consumed.       | Redirect user to login or confirm existing state.       |
 | `400 Bad Request`  | `EMAIL_ALREADY_VERIFIED`             | Attempted to resend verification for an already verified account.                      | Proceed directly to login.                              |
+| `400 Bad Request`  | `INCORRECT_PASSWORD`                 | Current password or confirmation password is incorrect.                                | Prompt user to re-enter their current password.         |
+| `400 Bad Request`  | `SAME_EMAIL`                         | Requested new email matches the user's current email address.                          | Prompt user to supply a different email address.        |
 | `400 Bad Request`  | `CANNOT_DELETE_SELF`                 | Admin attempted to delete their own active account.                                    | Prevent self-deletion in admin UI.                      |
 | `401 Unauthorized` | `UNAUTHORIZED`                       | Missing, malformed, or expired authentication credentials or refresh token.            | Attempt refresh via `/api/v1/auth/refresh` or re-login. |
 | `401 Unauthorized` | `TOKEN_REQUIRED`                     | Missing `Authorization: Bearer <token>` header on protected routes.                    | Attach valid Bearer token or redirect to login.         |
@@ -151,6 +153,7 @@ Frontend applications should switch on `code` rather than parsing error message 
 | `400 Bad Request`        | `INVALID_FORMAT`             | Unsupported image extension (only JPG, PNG, WEBP, GIF permitted).              | Restrict file picker to supported image types.       |
 | `400 Bad Request`        | `INVALID_MIME`               | Uploaded binary magic bytes failed authentic image MIME verification.          | Upload an authentic image file.                      |
 | `400 Bad Request`        | `READ_ERROR`                 | Unable to read uploaded file stream header.                                    | Retry upload or check file integrity.                |
+| `400 Bad Request`        | `MEDIA_NOT_FOUND`            | Supplied `featured_image_id` or `og_image_id` does not exist in media library. | Select an existing media asset before saving.        |
 | `404 Not Found`          | `NOT_FOUND`                  | Route, article, or media resource does not exist.                              | Display 404 page.                                    |
 | `404 Not Found`          | `ARTICLE_CATEGORY_NOT_FOUND` | Article category ID or slug does not exist (also `400` on invalid article FK). | Display 404 or prompt user to select valid category. |
 | `404 Not Found`          | `ARTICLE_TAG_NOT_FOUND`      | Article tag ID or slug does not exist.                                         | Display 404 or prompt user to select valid tag.      |

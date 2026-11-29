@@ -9,21 +9,28 @@ import (
 
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/middleware"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/models"
+	"github.com/mochammadbagas/mmdbconnect-go-service/internal/repository"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/utils"
 )
 
 type mockUserRepoForAuth struct {
+	users map[string]*models.User
+	roles map[string][]string
 	perms map[string][]string
 }
 
 func (m *mockUserRepoForAuth) GetByEmail(ctx context.Context, email string) (*models.User, error) {
-	return nil, nil
+	return nil, repository.ErrNotFound
 }
 func (m *mockUserRepoForAuth) GetByUsername(ctx context.Context, username string) (*models.User, error) {
-	return nil, nil
+	return nil, repository.ErrNotFound
 }
 func (m *mockUserRepoForAuth) GetByID(ctx context.Context, id string) (*models.User, error) {
-	return nil, nil
+	if u, ok := m.users[id]; ok {
+		copy := *u
+		return &copy, nil
+	}
+	return nil, repository.ErrNotFound
 }
 func (m *mockUserRepoForAuth) Create(ctx context.Context, user *models.User) error { return nil }
 func (m *mockUserRepoForAuth) CreateWithProfileAndRole(ctx context.Context, user *models.User, profile *models.UserProfile, roleID string) error {
@@ -69,6 +76,11 @@ func (m *mockUserRepoForAuth) GetUserPermissions(ctx context.Context, userID str
 	return m.perms[userID], nil
 }
 func (m *mockUserRepoForAuth) CheckUserHasRole(ctx context.Context, userID, roleName string) (bool, error) {
+	for _, r := range m.roles[userID] {
+		if r == roleName {
+			return true, nil
+		}
+	}
 	return false, nil
 }
 func (m *mockUserRepoForAuth) HasAssociatedData(ctx context.Context, userID string) (bool, error) {
@@ -134,4 +146,61 @@ func TestPermissionCacheSweeperAndClear(t *testing.T) {
 	// Verify ClearUserPermissionCache does not panic
 	middleware.ClearUserPermissionCache("user-123")
 	middleware.ClearUserPermissionCache("")
+}
+
+func TestRequirePermission_StatusAndSuperAdminChecks(t *testing.T) {
+	secret := "test-secret-key-32-chars-long-123456"
+	repo := &mockUserRepoForAuth{
+		users: map[string]*models.User{
+			"super-active":    {ID: "super-active", Status: models.StatusActive, Role: models.RoleSuperAdmin},
+			"super-suspended": {ID: "super-suspended", Status: models.StatusSuspended, Role: models.RoleSuperAdmin},
+			"super-demoted":   {ID: "super-demoted", Status: models.StatusActive, Role: models.RoleAdmin},
+			"editor-inactive": {ID: "editor-inactive", Status: models.StatusInactive, Role: models.RoleAdmin},
+		},
+		roles: map[string][]string{
+			"super-active":    {models.RoleSuperAdmin},
+			"super-suspended": {models.RoleSuperAdmin},
+			"super-demoted":   {models.RoleAdmin},
+			"editor-inactive": {models.RoleAdmin},
+		},
+		perms: map[string][]string{
+			"super-demoted":   {"articles.read"},
+			"editor-inactive": {"articles.create"},
+		},
+	}
+
+	chain := middleware.JWTAuthMiddleware(secret)(
+		middleware.RequirePermission("roles.update", repo)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		})),
+	)
+
+	makeReq := func(uid, role string) int {
+		middleware.ClearUserPermissionCache(uid)
+		tok, err := utils.GenerateAccessToken(secret, time.Hour, uid, uid, uid+"@test.com", role)
+		if err != nil {
+			t.Fatalf("failed to generate token: %v", err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/admin", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		chain.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	if code := makeReq("super-active", models.RoleSuperAdmin); code != http.StatusOK {
+		t.Errorf("expected 200 for active DB-backed super_admin, got %d", code)
+	}
+	if code := makeReq("super-suspended", models.RoleSuperAdmin); code != http.StatusForbidden {
+		t.Errorf("expected 403 for suspended super_admin, got %d", code)
+	}
+	if code := makeReq("super-deleted", models.RoleSuperAdmin); code != http.StatusForbidden {
+		t.Errorf("expected 403 for deleted super_admin, got %d", code)
+	}
+	if code := makeReq("super-demoted", models.RoleSuperAdmin); code != http.StatusForbidden {
+		t.Errorf("expected 403 for demoted super_admin without permission, got %d", code)
+	}
+	if code := makeReq("editor-inactive", models.RoleAdmin); code != http.StatusForbidden {
+		t.Errorf("expected 403 for inactive admin even with stale role permissions, got %d", code)
+	}
 }

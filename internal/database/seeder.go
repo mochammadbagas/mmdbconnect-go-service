@@ -2,7 +2,9 @@ package database
 
 import (
 	"database/sql"
+	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/config"
@@ -29,6 +31,10 @@ func Seed(db *sql.DB, cfg *config.Config) error {
 
 	var adminID string
 	if userCount == 0 {
+		if err := validateInitialAdminSeedConfig(cfg); err != nil {
+			return err
+		}
+
 		slog.Info("Seeding initial administrator account...")
 		passwordHash, err := argon2id.CreateHash(cfg.AdminPassword, argon2id.DefaultParams)
 		if err != nil {
@@ -54,21 +60,20 @@ func Seed(db *sql.DB, cfg *config.Config) error {
 			return err
 		}
 
-		slog.Info("Administrator account created successfully", slog.String("email", cfg.AdminEmail), slog.String("id", adminID))
-	} else {
-		// Find existing admin ID by email
-		_ = db.QueryRow("SELECT id FROM users WHERE email = ? LIMIT 1", cfg.AdminEmail).Scan(&adminID)
-	}
-
-	// Ensure admin user has super_admin role in user_roles
-	if adminID != "" {
 		if superAdminRoleID, ok := roleMap["super_admin"]; ok {
-			_, _ = db.Exec(
+			if _, err := db.Exec(
 				"INSERT IGNORE INTO user_roles (user_id, role_id, created_at) VALUES (?, ?, ?)",
 				adminID, superAdminRoleID, now,
-			)
-			// Also update legacy role column to super_admin
-			_, _ = db.Exec("UPDATE users SET role = 'super_admin' WHERE id = ?", adminID)
+			); err != nil {
+				return err
+			}
+		}
+
+		slog.Info("Administrator account created successfully", slog.String("email", cfg.AdminEmail), slog.String("id", adminID))
+	} else {
+		// Read-only lookup purely for article author attribution if sample articles need seeding; never alter roles on restart.
+		if err := db.QueryRow("SELECT id FROM users WHERE email = ? LIMIT 1", cfg.AdminEmail).Scan(&adminID); err != nil {
+			_ = db.QueryRow("SELECT id FROM users ORDER BY created_at ASC LIMIT 1").Scan(&adminID)
 		}
 	}
 
@@ -206,6 +211,18 @@ func Seed(db *sql.DB, cfg *config.Config) error {
 		slog.Info("Initial categories, tags, and sample articles seeded successfully.")
 	}
 
+	return nil
+}
+
+func validateInitialAdminSeedConfig(cfg *config.Config) error {
+	if cfg == nil {
+		return nil
+	}
+	if strings.EqualFold(strings.TrimSpace(cfg.AppEnv), "production") {
+		if strings.TrimSpace(cfg.AdminPassword) == "" || cfg.AdminPassword == "adminpassword123" {
+			return fmt.Errorf("refusing to seed initial admin with default or empty ADMIN_PASSWORD in production")
+		}
+	}
 	return nil
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/config"
@@ -17,7 +18,9 @@ import (
 )
 
 var (
-	ErrUserNotFound = errors.New("user not found")
+	ErrUserNotFound                  = errors.New("user not found")
+	ErrSameEmail                     = errors.New("new email cannot be the same as current email")
+	ErrIncorrectConfirmationPassword = errors.New("incorrect confirmation password")
 )
 
 type UserServiceInterface interface {
@@ -153,17 +156,23 @@ func (s *UserService) RequestEmailChange(ctx context.Context, userID string, inp
 
 	user, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
-		return ErrUserNotFound
+		if errors.Is(err, repository.ErrNotFound) {
+			return ErrUserNotFound
+		}
+		return err
 	}
 
-	if user.Email == input.NewEmail {
-		return errors.New("new email cannot be the same as current email")
+	if strings.EqualFold(user.Email, input.NewEmail) {
+		return ErrSameEmail
 	}
 
 	// Verify current password for sensitive email change operation
 	match, err := argon2id.ComparePasswordAndHash(input.Password, user.PasswordHash)
-	if err != nil || !match {
-		return errors.New("incorrect confirmation password")
+	if err != nil {
+		return err
+	}
+	if !match {
+		return ErrIncorrectConfirmationPassword
 	}
 
 	// Ensure new email is not already taken by another user

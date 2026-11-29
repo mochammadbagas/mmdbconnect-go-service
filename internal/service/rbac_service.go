@@ -164,6 +164,10 @@ func (s *RBACService) DeleteRole(ctx context.Context, id string) error {
 }
 
 func (s *RBACService) AssignPermissionsToRole(ctx context.Context, roleID string, input models.AssignPermissionsInput) error {
+	if err := input.Validate(); err != nil {
+		return err
+	}
+
 	_, err := s.roleRepo.GetByID(ctx, roleID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
@@ -172,7 +176,24 @@ func (s *RBACService) AssignPermissionsToRole(ctx context.Context, roleID string
 		return err
 	}
 
-	if err := s.roleRepo.AssignPermissions(ctx, roleID, input.PermissionIDs); err != nil {
+	permIDs := make([]string, 0, len(input.PermissionIDs))
+	seen := make(map[string]struct{}, len(input.PermissionIDs))
+	for _, rawID := range input.PermissionIDs {
+		pid := strings.TrimSpace(rawID)
+		if _, exists := seen[pid]; exists {
+			continue
+		}
+		seen[pid] = struct{}{}
+		if _, err := s.permRepo.GetByID(ctx, pid); err != nil {
+			if errors.Is(err, repository.ErrNotFound) {
+				return ErrPermissionNotFound
+			}
+			return err
+		}
+		permIDs = append(permIDs, pid)
+	}
+
+	if err := s.roleRepo.AssignPermissions(ctx, roleID, permIDs); err != nil {
 		return err
 	}
 	middleware.ClearUserPermissionCache("")

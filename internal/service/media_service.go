@@ -9,6 +9,8 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"log/slog"
+	"math"
 	"path/filepath"
 	"strings"
 	"time"
@@ -90,7 +92,13 @@ func (s *MediaService) Upload(
 		return nil, fmt.Errorf("failed to save file to storage: %w", err)
 	}
 
-	storageDisk := s.cfg.StorageDriver
+	storageDisk := ""
+	if dn, ok := s.store.(storage.DriverNamer); ok {
+		storageDisk = dn.Driver()
+	}
+	if storageDisk == "" {
+		storageDisk = s.cfg.StorageDriver
+	}
 	if storageDisk == "" {
 		storageDisk = "local"
 	}
@@ -131,13 +139,22 @@ func (s *MediaService) List(ctx context.Context, page, perPage int) ([]models.Me
 	if perPage < 1 || perPage > 100 {
 		perPage = 20
 	}
-	offset := int32((page - 1) * perPage)
+	offset64 := int64(page-1) * int64(perPage)
+	if offset64 > math.MaxInt32 {
+		offset64 = math.MaxInt32
+	}
+	offset := int32(offset64)
 	limit := int32(perPage)
 
 	return s.mediaRepo.List(ctx, limit, offset)
 }
 
 func (s *MediaService) Delete(ctx context.Context, id string) error {
+	media, err := s.mediaRepo.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+
 	inUse, err := s.mediaRepo.IsInUse(ctx, id)
 	if err != nil {
 		return err
@@ -146,16 +163,18 @@ func (s *MediaService) Delete(ctx context.Context, id string) error {
 		return repository.ErrMediaInUse
 	}
 
-	media, err := s.mediaRepo.GetByID(ctx, id)
-	if err != nil {
-		return err
-	}
-
 	if err := s.mediaRepo.Delete(ctx, id); err != nil {
 		return err
 	}
 
 	// Remove physical file from storage
-	_ = s.store.Delete(ctx, media.StorageKey)
+	if err := s.store.Delete(ctx, media.StorageKey); err != nil {
+		slog.ErrorContext(ctx, "failed to delete media file from storage",
+			slog.String("media_id", id),
+			slog.String("storage_key", media.StorageKey),
+			slog.Any("error", err),
+		)
+		return fmt.Errorf("failed to delete media file from storage: %w", err)
+	}
 	return nil
 }

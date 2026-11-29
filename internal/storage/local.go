@@ -20,6 +20,10 @@ func NewLocalStorage(uploadDir string) Storage {
 	}
 }
 
+func (s *localStorage) Driver() string {
+	return "local"
+}
+
 // Upload writes the file stream to the local upload directory.
 func (s *localStorage) Upload(ctx context.Context, file io.Reader, filename string, contentType string) (string, error) {
 	// Clean filename to prevent path traversal

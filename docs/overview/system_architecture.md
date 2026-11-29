@@ -194,6 +194,9 @@ Global Chi router 404 (Not Found) and 405 (Method Not Allowed) handlers are conf
 | `PERMISSION_NAME_EXISTS`             | 409 Conflict              | Permission creation with an existing resource-action name                       |
 | `EMAIL_ALREADY_VERIFIED`             | 409 Conflict              | Resending verification for an already verified email                            |
 | `INVALID_ID`                         | 400 Bad Request           | Route parameter or payload ID is not a valid 26-character Crockford Base32 ULID |
+| `INCORRECT_PASSWORD`                 | 400 Bad Request           | Current or confirmation password does not match user's password                 |
+| `SAME_EMAIL`                         | 400 Bad Request           | Requested new email is identical to the current account email                   |
+| `MEDIA_NOT_FOUND`                    | 400 Bad Request           | Referenced `featured_image_id` or `og_image_id` does not exist                  |
 | `BAD_REQUEST`                        | 400 Bad Request           | Malformed JSON body or invalid route parameter                                  |
 | `RATE_LIMIT_EXCEEDED`                | 429 Too Many Requests     | IP rate limit exceeded (e.g. max 10 auth requests/min)                          |
 | `METHOD_NOT_ALLOWED`                 | 405 Method Not Allowed    | HTTP method is not allowed for the requested endpoint                           |

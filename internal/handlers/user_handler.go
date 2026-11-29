@@ -274,6 +274,18 @@ func (h *UserHandler) RequestEmailChange(w http.ResponseWriter, r *http.Request)
 	}
 
 	if err := h.userSvc.RequestEmailChange(r.Context(), userID, input); err != nil {
+		if errors.Is(err, service.ErrUserNotFound) {
+			utils.ErrorCode(w, http.StatusNotFound, "USER_NOT_FOUND", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrSameEmail) {
+			utils.ErrorCode(w, http.StatusBadRequest, "SAME_EMAIL", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrIncorrectConfirmationPassword) {
+			utils.ErrorCode(w, http.StatusBadRequest, "INCORRECT_PASSWORD", err.Error())
+			return
+		}
 		if errors.Is(err, service.ErrEmailExists) {
 			utils.ErrorCode(w, http.StatusConflict, "EMAIL_ALREADY_EXISTS", err.Error())
 			return

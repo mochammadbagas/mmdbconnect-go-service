@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/config"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/handlers"
@@ -927,6 +931,7 @@ func setupTestServerWithRepos(t *testing.T) (http.Handler, string, string, *test
 	articleCategorySvc := service.NewArticleCategoryService(catRepo)
 	articleTagSvc := service.NewArticleTagService(tagRepo)
 	articleSvc := service.NewArticleService(articleRepo, catRepo, tagRepo)
+	articleSvc.SetMediaRepository(mediaRepo)
 
 	tempUploadDir := t.TempDir()
 	cfg.UploadDir = tempUploadDir
@@ -1980,5 +1985,171 @@ func TestTaxonomyRBACPermissions(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("expected 201 with article_tags.create, got %d (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+type failingMediaSvcForTest struct {
+	err error
+}
+
+func (f *failingMediaSvcForTest) Upload(ctx context.Context, file io.Reader, originalFilename, mimeType string, size int64, uploadedBy string) (*models.Media, error) {
+	return nil, f.err
+}
+func (f *failingMediaSvcForTest) GetByID(ctx context.Context, id string) (*models.Media, error) {
+	return nil, f.err
+}
+func (f *failingMediaSvcForTest) List(ctx context.Context, page, perPage int) ([]models.Media, int64, error) {
+	return nil, 0, f.err
+}
+func (f *failingMediaSvcForTest) Delete(ctx context.Context, id string) error {
+	return f.err
+}
+
+type capturingAnalyticsSvcForTest struct {
+	lastStart time.Time
+	lastEnd   time.Time
+}
+
+func (c *capturingAnalyticsSvcForTest) RecordEvent(ctx context.Context, articleID string, input models.AnalyticsEventInput, ip, userAgent string) error {
+	return nil
+}
+func (c *capturingAnalyticsSvcForTest) GetArticleAnalytics(ctx context.Context, articleID string, startDate, endDate time.Time) (*models.ArticleAnalyticsReport, error) {
+	c.lastStart = startDate
+	c.lastEnd = endDate
+	return &models.ArticleAnalyticsReport{}, nil
+}
+func (c *capturingAnalyticsSvcForTest) GetOverview(ctx context.Context) (*models.AnalyticsOverview, error) {
+	return &models.AnalyticsOverview{}, nil
+}
+func (c *capturingAnalyticsSvcForTest) Aggregate(ctx context.Context, date time.Time) error {
+	return nil
+}
+func (c *capturingAnalyticsSvcForTest) PruneRawEvents(ctx context.Context, retentionDays int) error {
+	return nil
+}
+
+func TestAuditFixRegressions(t *testing.T) {
+	router, adminToken, _ := setupTestServer(t)
+
+	// 1. AUD-03: ChangePassword wrong old password & RequestEmailChange wrong password / same email return 400 (never 500)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/change-password", bytes.NewBufferString(`{"old_password":"wrongpassword","new_password":"newpassword123"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for wrong old password, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/users/email/request-change", bytes.NewBufferString(`{"new_email":"other@test.com","password":"wrongpassword"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for wrong confirmation password, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/users/email/request-change", bytes.NewBufferString(`{"new_email":"admin@test.com","password":"secret123"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for same email request-change, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 2. AUD-04: AssignPermissions validates empty permission_ids & nonexistent permission ID without raw SQL error leak
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/roles", bytes.NewBufferString(`{"name":"auditor","display_name":"Auditor"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	var roleResp models.Role
+	_ = json.Unmarshal(rec.Body.Bytes(), &roleResp)
+
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/admin/roles/"+roleResp.ID+"/permissions", bytes.NewBufferString(`{"permission_ids":[]}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 VALIDATION_FAILED for empty permission_ids, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/admin/roles/"+roleResp.ID+"/permissions", bytes.NewBufferString(`{"permission_ids":["`+utils.NewULID()+`"]}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 PERMISSION_NOT_FOUND for nonexistent permission ULID, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 3. AUD-05: Missing featured_image_id returns 400 MEDIA_NOT_FOUND
+	artPayload := fmt.Sprintf(`{"title":"Missing Media Test","content":"<p>Body</p>","featured_image_id":%q,"status":"draft"}`, utils.NewULID())
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/articles", bytes.NewBufferString(artPayload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 MEDIA_NOT_FOUND for nonexistent featured_image_id, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 4. AUD-06: MediaHandler.Upload masks internal errors
+	secretErr := "internal S3 dial tcp 10.0.0.5:443 i/o timeout"
+	mediaH := handlers.NewMediaHandler(&failingMediaSvcForTest{err: errors.New(secretErr)})
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	part, _ := writer.CreateFormFile("image", "test.png")
+	_, _ = part.Write([]byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A})
+	_, _ = part.Write(make([]byte, 32))
+	writer.Close()
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/media", body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req = req.WithContext(context.WithValue(req.Context(), middleware.UserIDContextKey, utils.NewULID()))
+	rec = httptest.NewRecorder()
+	mediaH.Upload(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 on media upload error, got %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), secretErr) {
+		t.Fatalf("expected internal error details masked from response body, got %s", rec.Body.String())
+	}
+
+	// 5. AUD-07a: AnalyticsHandler.GetArticleAnalytics normalizes default UTC day bounds
+	capSvc := &capturingAnalyticsSvcForTest{}
+	ah := handlers.NewAnalyticsHandler(capSvc)
+	chiR := chi.NewRouter()
+	chiR.Get("/articles/{id}/analytics", ah.GetArticleAnalytics)
+	req = httptest.NewRequest(http.MethodGet, "/articles/"+utils.NewULID()+"/analytics", nil)
+	rec = httptest.NewRecorder()
+	chiR.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for analytics query, got %d", rec.Code)
+	}
+	if capSvc.lastStart.Hour() != 0 || capSvc.lastStart.Minute() != 0 || capSvc.lastStart.Second() != 0 {
+		t.Fatalf("expected default startDate normalized to 00:00:00 UTC, got %v", capSvc.lastStart)
+	}
+	if capSvc.lastEnd.Hour() != 23 || capSvc.lastEnd.Minute() != 59 || capSvc.lastEnd.Second() != 59 {
+		t.Fatalf("expected default endDate normalized to 23:59:59 UTC, got %v", capSvc.lastEnd)
+	}
+
+	// 6. AUD-02: Spoofed X-Forwarded-For cannot bypass authLimiter
+	for i := 1; i <= 11; i++ {
+		loginReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBufferString(`{"email":"nobody@test.com","password":"wrong"}`))
+		loginReq.Header.Set("Content-Type", "application/json")
+		loginReq.Header.Set("X-Forwarded-For", fmt.Sprintf("203.0.113.%d", i))
+		loginReq.RemoteAddr = "198.51.100.99:12345"
+		loginRec := httptest.NewRecorder()
+		router.ServeHTTP(loginRec, loginReq)
+		if i <= 10 && loginRec.Code == http.StatusTooManyRequests {
+			t.Fatalf("unexpected rate limit at attempt %d", i)
+		}
+		if i == 11 && loginRec.Code != http.StatusTooManyRequests {
+			t.Fatalf("expected 429 RATE_LIMIT_EXCEEDED on 11th request despite X-Forwarded-For spoofing, got %d", loginRec.Code)
+		}
 	}
 }

@@ -32,6 +32,7 @@ type Config struct {
 	AdminEmail        string
 	AdminPassword     string
 	AllowedOrigins    []string
+	TrustedProxies    []string
 	JWTSecret         string
 	JWTAccessTTL      time.Duration
 	JWTRefreshTTL     time.Duration
@@ -75,6 +76,15 @@ func Load() *Config {
 		trimmed := strings.TrimSpace(origin)
 		if trimmed != "" {
 			allowedOrigins = append(allowedOrigins, trimmed)
+		}
+	}
+
+	trustedProxiesRaw := getEnv("TRUSTED_PROXIES", "")
+	var trustedProxies []string
+	for _, proxy := range strings.Split(trustedProxiesRaw, ",") {
+		trimmed := strings.TrimSpace(proxy)
+		if trimmed != "" {
+			trustedProxies = append(trustedProxies, trimmed)
 		}
 	}
 
@@ -148,6 +158,7 @@ func Load() *Config {
 		AdminEmail:        getEnv("ADMIN_EMAIL", "admin@example.com"),
 		AdminPassword:     adminPassword,
 		AllowedOrigins:    allowedOrigins,
+		TrustedProxies:    trustedProxies,
 		JWTSecret:         jwtSecret,
 		JWTAccessTTL:      time.Duration(accessTTLMin) * time.Minute,
 		JWTRefreshTTL:     time.Duration(refreshTTLDays) * 24 * time.Hour,

@@ -15,6 +15,7 @@ import (
 
 type s3Storage struct {
 	client    *s3.Client
+	driver    string
 	bucket    string
 	publicURL string
 	endpoint  string
@@ -23,6 +24,7 @@ type s3Storage struct {
 
 // S3Config holds configuration options for AWS S3 and Cloudflare R2 storage.
 type S3Config struct {
+	DriverName      string // e.g. "s3" or "r2"
 	Bucket          string
 	Region          string
 	Endpoint        string // e.g. https://<account_id>.r2.cloudflarestorage.com
@@ -53,13 +55,27 @@ func NewS3Storage(ctx context.Context, cfg S3Config) (Storage, error) {
 		o.UsePathStyle = true
 	})
 
+	driver := strings.ToLower(strings.TrimSpace(cfg.DriverName))
+	if driver == "" {
+		if strings.Contains(cfg.Endpoint, "r2.cloudflarestorage.com") {
+			driver = "r2"
+		} else {
+			driver = "s3"
+		}
+	}
+
 	return &s3Storage{
 		client:    client,
+		driver:    driver,
 		bucket:    cfg.Bucket,
 		publicURL: strings.TrimRight(cfg.PublicURL, "/"),
 		endpoint:  strings.TrimRight(cfg.Endpoint, "/"),
 		region:    region,
 	}, nil
+}
+
+func (s *s3Storage) Driver() string {
+	return s.driver
 }
 
 // Upload uploads the file stream to S3 / Cloudflare R2 bucket.

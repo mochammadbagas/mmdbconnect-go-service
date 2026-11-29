@@ -17,8 +17,9 @@ import (
 )
 
 var (
-	ErrArticleNotFound   = errors.New("article not found")
-	ErrArticleSlugExists = errors.New("article slug is already in use")
+	ErrArticleNotFound         = errors.New("article not found")
+	ErrArticleSlugExists       = errors.New("article slug is already in use")
+	ErrArticleCategoryNotFound = errors.New("article category not found")
 )
 
 type ArticleRepository interface {
@@ -36,6 +37,12 @@ type ArticleRepository interface {
 	CheckArticlePublishedExists(ctx context.Context, id string) (bool, error)
 }
 
+// ArticleTxSyncer resolves/creates article tags atomically within the same DB transaction as the article write.
+type ArticleTxSyncer interface {
+	CreateWithTags(ctx context.Context, article *models.Article, tagNames []string, mediaIDs []string, relatedIDs []string) error
+	UpdateWithTags(ctx context.Context, article *models.Article, tagNames []string, mediaIDs []string, relatedIDs []string, userID string) error
+}
+
 type sqlArticleRepository struct {
 	db *sql.DB
 	q  *sqlc.Queries
@@ -49,6 +56,14 @@ func NewArticleRepository(db *sql.DB) ArticleRepository {
 }
 
 func (r *sqlArticleRepository) Create(ctx context.Context, article *models.Article, tagIDs []string, mediaIDs []string, relatedIDs []string) error {
+	return r.createWithTx(ctx, article, tagIDs, nil, false, mediaIDs, relatedIDs)
+}
+
+func (r *sqlArticleRepository) CreateWithTags(ctx context.Context, article *models.Article, tagNames []string, mediaIDs []string, relatedIDs []string) error {
+	return r.createWithTx(ctx, article, nil, tagNames, true, mediaIDs, relatedIDs)
+}
+
+func (r *sqlArticleRepository) createWithTx(ctx context.Context, article *models.Article, tagIDs []string, tagNames []string, resolveTagNames bool, mediaIDs []string, relatedIDs []string) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -56,6 +71,10 @@ func (r *sqlArticleRepository) Create(ctx context.Context, article *models.Artic
 	defer tx.Rollback()
 
 	qtx := r.q.WithTx(tx)
+
+	if err := ensureArticleMediaExist(ctx, tx, article); err != nil {
+		return err
+	}
 
 	if article.ID == "" {
 		article.ID = utils.NewULID()
@@ -113,11 +132,25 @@ func (r *sqlArticleRepository) Create(ctx context.Context, article *models.Artic
 		if IsDuplicateKeyError(err) {
 			return ErrArticleSlugExists
 		}
+		if mapped := mapArticleForeignKeyErr(err); mapped != nil {
+			return mapped
+		}
 		return err
 	}
 
+	if resolveTagNames {
+		tags, err := getOrCreateArticleTagsQTX(ctx, qtx, tagNames)
+		if err != nil {
+			return err
+		}
+		tagIDs = make([]string, len(tags))
+		for i, t := range tags {
+			tagIDs[i] = t.ID
+		}
+	}
+
 	// Link Tags
-	for _, tagID := range tagIDs {
+	for _, tagID := range utils.DeduplicateStrings(tagIDs) {
 		if err := qtx.AddArticleTagPivot(ctx, sqlc.AddArticleTagPivotParams{
 			ArticleID: article.ID,
 			TagID:     tagID,
@@ -171,6 +204,30 @@ func (r *sqlArticleRepository) Update(
 	relatedIDs []string,
 	userID string,
 ) error {
+	return r.updateWithTx(ctx, article, tagIDs, nil, false, mediaIDs, relatedIDs, userID)
+}
+
+func (r *sqlArticleRepository) UpdateWithTags(
+	ctx context.Context,
+	article *models.Article,
+	tagNames []string,
+	mediaIDs []string,
+	relatedIDs []string,
+	userID string,
+) error {
+	return r.updateWithTx(ctx, article, nil, tagNames, true, mediaIDs, relatedIDs, userID)
+}
+
+func (r *sqlArticleRepository) updateWithTx(
+	ctx context.Context,
+	article *models.Article,
+	tagIDs []string,
+	tagNames []string,
+	resolveTagNames bool,
+	mediaIDs []string,
+	relatedIDs []string,
+	userID string,
+) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -178,6 +235,10 @@ func (r *sqlArticleRepository) Update(
 	defer tx.Rollback()
 
 	qtx := r.q.WithTx(tx)
+
+	if err := ensureArticleMediaExist(ctx, tx, article); err != nil {
+		return err
+	}
 
 	// Fetch existing article to check revision requirement
 	existing, err := qtx.GetArticleByID(ctx, article.ID)
@@ -253,14 +314,28 @@ func (r *sqlArticleRepository) Update(
 		if IsDuplicateKeyError(err) {
 			return ErrArticleSlugExists
 		}
+		if mapped := mapArticleForeignKeyErr(err); mapped != nil {
+			return mapped
+		}
 		return err
+	}
+
+	if resolveTagNames {
+		tags, err := getOrCreateArticleTagsQTX(ctx, qtx, tagNames)
+		if err != nil {
+			return err
+		}
+		tagIDs = make([]string, len(tags))
+		for i, t := range tags {
+			tagIDs[i] = t.ID
+		}
 	}
 
 	// Sync tags: Delete and re-insert
 	if err := qtx.DeleteArticleTagPivots(ctx, article.ID); err != nil {
 		return err
 	}
-	for _, tagID := range tagIDs {
+	for _, tagID := range utils.DeduplicateStrings(tagIDs) {
 		if err := qtx.AddArticleTagPivot(ctx, sqlc.AddArticleTagPivotParams{
 			ArticleID: article.ID,
 			TagID:     tagID,
@@ -946,6 +1021,47 @@ func (r *sqlArticleRepository) scanArticles(rows *sql.Rows) ([]models.Article, e
 	}
 
 	return articles, nil
+}
+
+func ensureArticleMediaExist(ctx context.Context, tx *sql.Tx, article *models.Article) error {
+	var checkIDs []string
+	if article.FeaturedImageID != nil && *article.FeaturedImageID != "" {
+		checkIDs = append(checkIDs, *article.FeaturedImageID)
+	}
+	if article.OgImageID != nil && *article.OgImageID != "" {
+		checkIDs = append(checkIDs, *article.OgImageID)
+	}
+	if len(checkIDs) == 0 {
+		return nil
+	}
+	valid, err := filterExistingMediaIDs(ctx, tx, checkIDs)
+	if err != nil {
+		return err
+	}
+	validSet := make(map[string]struct{}, len(valid))
+	for _, id := range valid {
+		validSet[id] = struct{}{}
+	}
+	for _, id := range checkIDs {
+		if _, ok := validSet[id]; !ok {
+			return ErrMediaNotFound
+		}
+	}
+	return nil
+}
+
+func mapArticleForeignKeyErr(err error) error {
+	if !IsForeignKeyAddError(err) {
+		return nil
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "fk_articles_category") {
+		return ErrArticleCategoryNotFound
+	}
+	if strings.Contains(msg, "fk_articles_featured") || strings.Contains(msg, "fk_articles_og") {
+		return ErrMediaNotFound
+	}
+	return nil
 }
 
 func filterExistingMediaIDs(ctx context.Context, tx *sql.Tx, ids []string) ([]string, error) {

@@ -50,7 +50,7 @@ func Setup(
 	r.Use(chimiddleware.Timeout(30 * time.Second))
 	r.Use(middleware.SecurityHeaders())
 	r.Use(middleware.CORS(cfg.AllowedOrigins))
-	r.Use(middleware.MaintenanceMode(settingSvc))
+	r.Use(middleware.MaintenanceMode(settingSvc, cfg.JWTSecret, userRepo))
 
 	// Unified JSON 404 & 405 error handlers
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {

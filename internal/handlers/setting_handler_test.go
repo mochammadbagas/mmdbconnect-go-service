@@ -78,9 +78,15 @@ func TestSettingEndpoints_PublicAdminAndMaintenanceToggle(t *testing.T) {
 		AllowedOrigins: []string{"http://localhost:3000"},
 	}
 
+	articleRepo := newTestArticleRepo()
+	catRepo := newTestArticleCategoryRepo()
+	tagRepo := newTestArticleTagRepo()
+	articleSvc := service.NewArticleService(articleRepo, catRepo, tagRepo)
+	publicArticleHandler := handlers.NewPublicArticleHandler(articleSvc)
+
 	router := routes.Setup(
 		cfg,
-		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, publicArticleHandler, nil, nil, nil, nil, nil, nil, nil,
 		settingHandler,
 		settingSvc,
 		userRepo,
@@ -132,7 +138,8 @@ func TestSettingEndpoints_PublicAdminAndMaintenanceToggle(t *testing.T) {
 		t.Fatalf("expected 200 on maintenance toggle, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 5. Public route now returns 503 MAINTENANCE_MODE with Retry-After
+	// 5. Public route now returns 503 MAINTENANCE_MODE with Retry-After for anonymous & non-admin users,
+	//    while active admin / super_admin can preview public routes.
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/articles", nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -141,6 +148,38 @@ func TestSettingEndpoints_PublicAdminAndMaintenanceToggle(t *testing.T) {
 	}
 	if rec.Header().Get("Retry-After") != "600" {
 		t.Fatalf("expected Retry-After=600, got %q", rec.Header().Get("Retry-After"))
+	}
+
+	// Regular user token still gets 503
+	userID := utils.NewULID()
+	_ = userRepo.Create(context.Background(), &models.User{
+		ID:       userID,
+		Username: "member",
+		Email:    "member@test.com",
+		Role:     models.RoleUser,
+		Status:   models.StatusActive,
+	})
+	_ = userRepo.AssignRole(context.Background(), userID, models.RoleUser)
+	userToken, _ := utils.GenerateAccessToken(cfg.JWTSecret, cfg.JWTAccessTTL, userID, "member", "member@test.com", models.RoleUser, models.RoleUser)
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/articles", nil)
+	req.Header.Set("Authorization", "Bearer "+userToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 for regular user during maintenance, got %d", rec.Code)
+	}
+
+	// Active admin token bypasses maintenance mode on public route (200 OK)
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/articles", nil)
+	req.Header.Set("Authorization", "Bearer "+noPermToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for active admin bypassing maintenance mode, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("expected Cache-Control 'private, no-store' on admin bypass, got %q", rec.Header().Get("Cache-Control"))
 	}
 
 	// 6. /api/v1/settings/public still returns 200 with Cache-Control: no-store

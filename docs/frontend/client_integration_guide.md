@@ -323,4 +323,4 @@ Frontend applications can bootstrap site-wide branding, SEO defaults, social lin
     }
   }
   ```
-  Alongside HTTP `503` and `Retry-After` headers. Intercept `response.status === 503 && data.code === "MAINTENANCE_MODE"` in your HTTP client to render a maintenance page using `data.message` and `data.estimated_end_at`. Admin routes (`/api/v1/admin/*`) and authentication (`/api/v1/auth/*`) remain accessible so admins can still log in and disable maintenance mode.
+  Alongside HTTP `503` and `Retry-After` headers. Intercept `response.status === 503 && data.code === "MAINTENANCE_MODE"` in your HTTP client to render a maintenance page using `data.message` and `data.estimated_end_at`. Admin routes (`/api/v1/admin/*`), authentication (`/api/v1/auth/*`), and static `/uploads/*` remain accessible; additionally, logged-in `admin` and `super_admin` users can preview public pages by sending their `Authorization: Bearer <token>` header (responses include `Cache-Control: private, no-store` and `Vary: Authorization`).

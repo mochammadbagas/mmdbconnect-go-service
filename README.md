@@ -104,7 +104,7 @@ The application enforces strict **Clean Architecture** and **Dependency Inversio
   - Privacy-preserving visitor analytics tracking via salted pseudonymized hashes (`SHA-256(IP + UserAgent + MonthlySalt)`).
 - **Global Settings & Maintenance Mode**:
   - Strict allowlist of runtime site configurations (`site_profile`, `seo_defaults`, `social_links`, `maintenance_mode`, `feature_flags`, `content_config`) with typed schema validation and Media Library reference checks.
-  - Thread-safe 30s in-memory cache with instant eviction on updates, plus `MaintenanceMode` middleware returning `503 MAINTENANCE_MODE` with `Retry-After` on public routes while keeping `/health*`, `/api/v1/auth/*`, `/api/v1/admin/*`, and `/api/v1/settings/public` accessible.
+  - Thread-safe 30s in-memory cache with instant eviction on updates, plus `MaintenanceMode` middleware returning `503 MAINTENANCE_MODE` with `Retry-After` on public routes while allowing `/health*`, `/uploads/*`, `/api/v1/auth/*`, `/api/v1/admin/*`, `/api/v1/settings/public`, and active `admin`/`super_admin` preview requests (`Cache-Control: private, no-store`).
 
 ---
 

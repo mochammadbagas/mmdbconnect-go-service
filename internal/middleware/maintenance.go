@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/models"
+	"github.com/mochammadbagas/mmdbconnect-go-service/internal/repository"
 )
 
 // MaintenanceProvider provides the current maintenance mode state.
@@ -30,8 +31,9 @@ type maintenanceResponseData struct {
 }
 
 // MaintenanceMode returns HTTP 503 Service Unavailable with Retry-After for public endpoints
-// while keeping health probes, auth endpoints, admin routes, and public settings accessible.
-func MaintenanceMode(provider MaintenanceProvider) func(http.Handler) http.Handler {
+// while keeping health probes, auth endpoints, admin routes, static uploads, public settings,
+// and active admin/super_admin preview requests accessible.
+func MaintenanceMode(provider MaintenanceProvider, jwtSecret string, userRepo repository.UserRepository) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if provider == nil || isMaintenanceBypassPath(r.URL.Path) {
@@ -48,6 +50,13 @@ func MaintenanceMode(provider MaintenanceProvider) func(http.Handler) http.Handl
 			}
 
 			if !state.Enabled {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			if isActiveAdminOrSuperAdmin(r.Context(), jwtSecret, r.Header.Get("Authorization"), userRepo) {
+				w.Header().Set("Cache-Control", "private, no-store")
+				w.Header().Add("Vary", "Authorization")
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -89,6 +98,9 @@ func isMaintenanceBypassPath(path string) bool {
 		return true
 	}
 	if strings.HasPrefix(path, "/api/v1/admin/") || path == "/api/v1/admin" {
+		return true
+	}
+	if strings.HasPrefix(path, "/uploads/") || path == "/uploads" {
 		return true
 	}
 	return false

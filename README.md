@@ -1,8 +1,8 @@
 # mmdbconnect go service
 
-A production-grade, modular, and security-hardened RESTful API backend service for mmdbconnect built with **Go (Golang 1.25+)** and **MySQL 8.0+**. Designed with Clean Architecture, Domain-Driven Design (DDD) principles, decentralized ULID identifiers, modern JWT + Refresh Token Rotation (RTR), granular Role-Based Access Control (RBAC), and zero-Redis native background concurrency.
+A production-grade, modular, and security-hardened RESTful API backend service for mmdbconnect built with **Go (Golang 1.26+)** and **MySQL 8.0+**. Designed with Clean Architecture, Domain-Driven Design (DDD) principles, decentralized ULID identifiers, modern JWT + Refresh Token Rotation (RTR), granular Role-Based Access Control (RBAC), and zero-Redis native background concurrency.
 
-[![Go Version](https://img.shields.io/badge/Go-1.25+-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 [![Router](https://img.shields.io/badge/Router-Chi_v5-black?style=flat-square)](https://github.com/go-chi/chi)
 [![Database](https://img.shields.io/badge/Database-MySQL_8.0+-4479A1?style=flat-square&logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![Query Generator](https://img.shields.io/badge/Query_Builder-SQLC-007acc?style=flat-square)](https://sqlc.dev/)
@@ -31,7 +31,7 @@ Overview & Arch   Onboarding, SQLC & Workers      Client RTR & Contracts Deploy 
 | **Backend Developer & Contributor**   | - [Developer Onboarding & Local Workflow](docs/backend/onboarding.md)<br>- [Database Engineering, SQLC, & Migrations](docs/backend/database_and_migrations.md)<br>- [Step-by-Step: Adding a New Module](docs/backend/how_to_add_new_module.md)<br>- [Zero-Redis Background Workers](docs/backend/background_workers.md)<br>- [Automated Testing Standards](docs/backend/testing_guide.md) |
 | **Frontend Developer & API Consumer** | - [Client Integration & RTR Interceptor Guide](docs/frontend/client_integration_guide.md)<br>- [Response Envelope & Standard Error Codes](docs/frontend/response_and_error_codes.md)<br>- [Complete REST API Contract Directory](docs/frontend/api_contracts.md)                                                                                                                          |
 | **DevOps & Production Operations**    | - [Production Deployment & Infrastructure Guide](docs/devops/production_deployment.md)                                                                                                                                                                                                                                                                                                    |
-| **Testing Suites & Tools**            | - [Postman Test Collection (71 Requests)](docs/tools/postman_collection.json)<br>- [Postman Testing Workflow Guide](docs/tools/postman_guide.md)<br>- [VS Code REST Client Suite](api.http)                                                                                                                                                                                               |
+| **Testing Suites & Tools**            | - [Postman Test Collection (75 Requests)](docs/tools/postman_collection.json)<br>- [Postman Testing Workflow Guide](docs/tools/postman_guide.md)<br>- [VS Code REST Client Suite](api.http)                                                                                                                                                                                               |
 
 ---
 
@@ -44,9 +44,10 @@ The application enforces strict **Clean Architecture** and **Dependency Inversio
          │
          ▼
 [ Chi Router & Global Middlewares ]
-  ├── Request ID & RealIP Injection
+  ├── Request ID & Trusted Client IP Resolution (TRUSTED_PROXIES)
   ├── Structured Logger (slog) & Panic Recovery
   ├── OWASP Security Headers & CORS Preflight
+  ├── Maintenance Mode Gate (503 + Retry-After)
   └── In-Memory Rate Limiting (httprate)
          │
          ▼
@@ -101,6 +102,9 @@ The application enforces strict **Clean Architecture** and **Dependency Inversio
   - Native DOM tokenizer synchronizing embedded `<img data-media-id="...">` relations.
   - Historical snapshots created automatically in `article_revisions` on every update.
   - Privacy-preserving visitor analytics tracking via salted pseudonymized hashes (`SHA-256(IP + UserAgent + MonthlySalt)`).
+- **Global Settings & Maintenance Mode**:
+  - Strict allowlist of runtime site configurations (`site_profile`, `seo_defaults`, `social_links`, `maintenance_mode`, `feature_flags`, `content_config`) with typed schema validation and Media Library reference checks.
+  - Thread-safe 30s in-memory cache with instant eviction on updates, plus `MaintenanceMode` middleware returning `503 MAINTENANCE_MODE` with `Retry-After` on public routes while allowing `/health*`, `/uploads/*`, `/api/v1/auth/*`, `/api/v1/admin/*`, `/api/v1/settings/public`, and active `admin`/`super_admin` preview requests (`Cache-Control: private, no-store`).
 
 ---
 
@@ -108,7 +112,7 @@ The application enforces strict **Clean Architecture** and **Dependency Inversio
 
 | Layer / Concern       | Technology           | Purpose                                               |
 | :-------------------- | :------------------- | :---------------------------------------------------- |
-| **Language Runtime**  | Go 1.25+             | High-performance compiled backend runtime             |
+| **Language Runtime**  | Go 1.26+             | High-performance compiled backend runtime             |
 | **HTTP Router**       | Chi v5.2             | Lightweight, composable `net/http` router             |
 | **Database**          | MySQL 8.0+           | Relational engine, InnoDB, `utf8mb4_0900_ai_ci`       |
 | **Schema Migrations** | golang-migrate v4.19 | Embedded migration runner (`db/embed.go`)             |
@@ -157,7 +161,7 @@ The server binds to `http://localhost:8080`.
 ## API Testing & Verification
 
 - **VS Code REST Client**: Open [`api.http`](api.http) to execute requests directly from your editor.
-- **Postman**: Import [`docs/tools/postman_collection.json`](docs/tools/postman_collection.json) (71 preconfigured requests) and follow the [Postman Testing Guide](docs/tools/postman_guide.md).
+- **Postman**: Import [`docs/tools/postman_collection.json`](docs/tools/postman_collection.json) (75 preconfigured requests) and follow the [Postman Testing Guide](docs/tools/postman_guide.md).
 - **Run Automated Test Suite**:
   ```bash
   go test -v -count=1 ./...

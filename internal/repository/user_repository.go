@@ -22,12 +22,26 @@ var (
 
 // IsDuplicateKeyError checks if the given error is a MySQL duplicate entry error (code 1062).
 func IsDuplicateKeyError(err error) bool {
+	return hasMySQLErrorNumber(err, 1062)
+}
+
+// IsForeignKeyAddError checks if the given error is a MySQL missing parent FK error (code 1452).
+func IsForeignKeyAddError(err error) bool {
+	return hasMySQLErrorNumber(err, 1452)
+}
+
+// IsForeignKeyDeleteError checks if the given error is a MySQL referenced-row FK error (code 1451).
+func IsForeignKeyDeleteError(err error) bool {
+	return hasMySQLErrorNumber(err, 1451)
+}
+
+func hasMySQLErrorNumber(err error, code uint16) bool {
 	if err == nil {
 		return false
 	}
 	var mysqlErr *mysql.MySQLError
 	if errors.As(err, &mysqlErr) {
-		return mysqlErr.Number == 1062
+		return mysqlErr.Number == code
 	}
 	return false
 }

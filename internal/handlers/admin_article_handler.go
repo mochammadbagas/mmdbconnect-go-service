@@ -106,8 +106,12 @@ func (h *AdminArticleHandler) Create(w http.ResponseWriter, r *http.Request) {
 			utils.ErrorCode(w, http.StatusConflict, "SLUG_EXISTS", err.Error())
 			return
 		}
-		if errors.Is(err, service.ErrCategoryNotFound) {
-			utils.ErrorCode(w, http.StatusBadRequest, "CATEGORY_NOT_FOUND", "specified category does not exist")
+		if errors.Is(err, service.ErrArticleCategoryNotFound) {
+			utils.ErrorCode(w, http.StatusBadRequest, "ARTICLE_CATEGORY_NOT_FOUND", "specified article category does not exist")
+			return
+		}
+		if errors.Is(err, service.ErrMediaNotFound) {
+			utils.ErrorCode(w, http.StatusBadRequest, "MEDIA_NOT_FOUND", "specified featured or OG media does not exist")
 			return
 		}
 		utils.ValidationError(w, err)
@@ -147,8 +151,12 @@ func (h *AdminArticleHandler) Update(w http.ResponseWriter, r *http.Request) {
 			utils.ErrorCode(w, http.StatusConflict, "SLUG_EXISTS", err.Error())
 			return
 		}
-		if errors.Is(err, service.ErrCategoryNotFound) {
-			utils.ErrorCode(w, http.StatusBadRequest, "CATEGORY_NOT_FOUND", "specified category does not exist")
+		if errors.Is(err, service.ErrArticleCategoryNotFound) {
+			utils.ErrorCode(w, http.StatusBadRequest, "ARTICLE_CATEGORY_NOT_FOUND", "specified article category does not exist")
+			return
+		}
+		if errors.Is(err, service.ErrMediaNotFound) {
+			utils.ErrorCode(w, http.StatusBadRequest, "MEDIA_NOT_FOUND", "specified featured or OG media does not exist")
 			return
 		}
 		utils.ValidationError(w, err)

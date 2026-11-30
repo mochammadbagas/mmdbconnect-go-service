@@ -112,8 +112,8 @@ CREATE TABLE IF NOT EXISTS user_roles (
     INDEX idx_ur_role_id (role_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- 9. Categories Table
-CREATE TABLE IF NOT EXISTS categories (
+-- 9. Article Categories Table
+CREATE TABLE IF NOT EXISTS article_categories (
     id CHAR(26) NOT NULL,
     name VARCHAR(100) NOT NULL,
     slug VARCHAR(120) NOT NULL,
@@ -121,19 +121,19 @@ CREATE TABLE IF NOT EXISTS categories (
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY uq_categories_slug (slug)
+    UNIQUE KEY uq_article_categories_slug (slug)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- 10. Tags Table
-CREATE TABLE IF NOT EXISTS tags (
+-- 10. Article Tags Table
+CREATE TABLE IF NOT EXISTS article_tags (
     id CHAR(26) NOT NULL,
     name VARCHAR(100) NOT NULL,
     slug VARCHAR(100) NOT NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY uq_tags_slug (slug),
-    INDEX idx_tags_name (name)
+    UNIQUE KEY uq_article_tags_slug (slug),
+    INDEX idx_article_tags_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- 11. Media Assets Catalog Table
@@ -183,7 +183,7 @@ CREATE TABLE IF NOT EXISTS articles (
     PRIMARY KEY (id),
     UNIQUE KEY uq_articles_slug (slug),
     CONSTRAINT fk_articles_author FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_articles_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_articles_category FOREIGN KEY (category_id) REFERENCES article_categories(id) ON DELETE RESTRICT,
     CONSTRAINT fk_articles_featured_image FOREIGN KEY (featured_image_id) REFERENCES media(id) ON DELETE SET NULL,
     CONSTRAINT fk_articles_og_image FOREIGN KEY (og_image_id) REFERENCES media(id) ON DELETE SET NULL,
     INDEX idx_articles_status_scheduled (status, scheduled_at),
@@ -194,15 +194,15 @@ CREATE TABLE IF NOT EXISTS articles (
     INDEX idx_articles_deleted_at (deleted_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- 13. Article Tags Junction Table
-CREATE TABLE IF NOT EXISTS article_tags (
+-- 13. Article Tag Pivots Junction Table
+CREATE TABLE IF NOT EXISTS article_tag_pivots (
     article_id CHAR(26) NOT NULL,
     tag_id CHAR(26) NOT NULL,
     created_at DATETIME NOT NULL,
     PRIMARY KEY (article_id, tag_id),
-    INDEX idx_article_tags_tag (tag_id),
-    CONSTRAINT fk_article_tags_article FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE,
-    CONSTRAINT fk_article_tags_tag FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
+    INDEX idx_article_tag_pivots_tag (tag_id),
+    CONSTRAINT fk_article_tag_pivots_article FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE,
+    CONSTRAINT fk_article_tag_pivots_tag FOREIGN KEY (tag_id) REFERENCES article_tags(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- 14. Article Media Junction Table (Tracking embedded images)

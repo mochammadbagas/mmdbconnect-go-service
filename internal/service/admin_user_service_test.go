@@ -254,3 +254,59 @@ func TestAdminUserService_SessionRevocation(t *testing.T) {
 		t.Fatalf("expected token3 to be revoked upon deleting user")
 	}
 }
+
+type failingUpdateProfileRepo struct {
+	*mockProfileRepo
+	updateErr error
+	createErr error
+}
+
+func (f *failingUpdateProfileRepo) Update(ctx context.Context, profile *models.UserProfile) error {
+	if f.updateErr != nil {
+		return f.updateErr
+	}
+	return f.mockProfileRepo.Update(ctx, profile)
+}
+
+func (f *failingUpdateProfileRepo) Create(ctx context.Context, profile *models.UserProfile) error {
+	if f.createErr != nil {
+		return f.createErr
+	}
+	return f.mockProfileRepo.Create(ctx, profile)
+}
+
+func TestAdminUserService_UpdateUserPropagatesProfileError(t *testing.T) {
+	userRepo := newMockUserRepo()
+	baseProfileRepo := newMockProfileRepo()
+	expectedUpdateErr := errors.New("profile update db failure")
+	profileRepo := &failingUpdateProfileRepo{
+		mockProfileRepo: baseProfileRepo,
+		updateErr:       expectedUpdateErr,
+	}
+	roleRepo := newMockRoleRepo()
+	refreshTokenRepo := newMockRefreshTokenRepo()
+	svc := NewAdminUserService(userRepo, profileRepo, roleRepo, refreshTokenRepo)
+	ctx := context.Background()
+
+	userID := utils.NewULID()
+	_ = userRepo.Create(ctx, &models.User{
+		ID:       userID,
+		Username: "alice",
+		Email:    "alice@example.com",
+		Role:     models.RoleUser,
+		Status:   models.StatusActive,
+	})
+	_ = baseProfileRepo.Create(ctx, &models.UserProfile{
+		UserID:   userID,
+		FullName: "Alice",
+	})
+
+	_, err := svc.UpdateUser(ctx, userID, models.AdminUpdateUserInput{
+		Username: "alice",
+		Email:    "alice@example.com",
+		FullName: "Alice Updated",
+	})
+	if !errors.Is(err, expectedUpdateErr) {
+		t.Fatalf("expected profile update error to propagate, got: %v", err)
+	}
+}

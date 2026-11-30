@@ -2,11 +2,13 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/mochammadbagas/mmdbconnect-go-service/internal/models"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/repository"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/utils"
 )
@@ -20,9 +22,17 @@ const (
 )
 
 type permCacheEntry struct {
-	perms     []string
-	expiresAt time.Time
+	active       bool
+	isSuperAdmin bool
+	isAdmin      bool
+	perms        []string
+	expiresAt    time.Time
 }
+
+var (
+	errPermAccountInactive = errors.New("user account is inactive or unavailable")
+	errPermVerifyFailed    = errors.New("failed to verify permissions")
+)
 
 var (
 	userPermCache    sync.Map
@@ -89,7 +99,7 @@ func JWTAuthMiddleware(jwtSecret string) func(http.Handler) http.Handler {
 	}
 }
 
-// RequirePermission ensures that the authenticated user possesses the specific permission (with Super Admin wildcard bypass).
+// RequirePermission ensures that the authenticated user is active and possesses the specific permission (or active DB-backed Super Admin role).
 func RequirePermission(permission string, userRepo repository.UserRepository) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -98,39 +108,34 @@ func RequirePermission(permission string, userRepo repository.UserRepository) fu
 				utils.ErrorCode(w, http.StatusForbidden, "INSUFFICIENT_PERMISSIONS", "forbidden: insufficient permissions to access this resource")
 				return
 			}
+			if userRepo == nil {
+				utils.ErrorCode(w, http.StatusForbidden, "PERMISSION_VERIFICATION_FAILED", "forbidden: failed to verify permissions")
+				return
+			}
 
-			// Super Admin wildcard bypass
-			if claims.IsSuperAdmin() {
+			entry, err := loadUserPermEntry(r.Context(), claims.UserID, userRepo)
+			if err != nil {
+				if errors.Is(err, errPermAccountInactive) {
+					utils.ErrorCode(w, http.StatusForbidden, "ACCOUNT_INACTIVE", "forbidden: user account is inactive or unavailable")
+					return
+				}
+				utils.ErrorCode(w, http.StatusForbidden, "PERMISSION_VERIFICATION_FAILED", "forbidden: failed to verify permissions")
+				return
+			}
+
+			if !entry.active {
+				utils.ErrorCode(w, http.StatusForbidden, "ACCOUNT_INACTIVE", "forbidden: user account is not active")
+				return
+			}
+
+			// Super Admin wildcard bypass only when confirmed active and still holding super_admin in DB
+			if claims.IsSuperAdmin() && entry.isSuperAdmin {
 				next.ServeHTTP(w, r)
 				return
 			}
 
-			// Check in-memory cache first to eliminate repetitive database queries
-			var perms []string
-			if cached, ok := userPermCache.Load(claims.UserID); ok {
-				entry := cached.(permCacheEntry)
-				if time.Now().Before(entry.expiresAt) {
-					perms = entry.perms
-				} else {
-					userPermCache.Delete(claims.UserID)
-				}
-			}
-
-			if perms == nil {
-				var err error
-				perms, err = userRepo.GetUserPermissions(r.Context(), claims.UserID)
-				if err != nil {
-					utils.ErrorCode(w, http.StatusForbidden, "PERMISSION_VERIFICATION_FAILED", "forbidden: failed to verify permissions")
-					return
-				}
-				userPermCache.Store(claims.UserID, permCacheEntry{
-					perms:     perms,
-					expiresAt: time.Now().Add(userPermCacheTTL),
-				})
-			}
-
 			hasPerm := false
-			for _, p := range perms {
+			for _, p := range entry.perms {
 				if p == permission || p == "*" {
 					hasPerm = true
 					break
@@ -145,6 +150,73 @@ func RequirePermission(permission string, userRepo repository.UserRepository) fu
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func loadUserPermEntry(ctx context.Context, userID string, userRepo repository.UserRepository) (permCacheEntry, error) {
+	if cached, ok := userPermCache.Load(userID); ok {
+		if cachedEntry, ok := cached.(permCacheEntry); ok && time.Now().Before(cachedEntry.expiresAt) {
+			return cachedEntry, nil
+		}
+		userPermCache.Delete(userID)
+	}
+
+	user, err := userRepo.GetByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return permCacheEntry{}, errPermAccountInactive
+		}
+		return permCacheEntry{}, errPermVerifyFailed
+	}
+
+	if user == nil || user.Status != models.StatusActive {
+		entry := permCacheEntry{
+			active:    false,
+			expiresAt: time.Now().Add(userPermCacheTTL),
+		}
+		userPermCache.Store(userID, entry)
+		return entry, nil
+	}
+
+	isSuperAdmin, err := userRepo.CheckUserHasRole(ctx, userID, models.RoleSuperAdmin)
+	if err != nil {
+		return permCacheEntry{}, errPermVerifyFailed
+	}
+
+	isAdmin, err := userRepo.CheckUserHasRole(ctx, userID, models.RoleAdmin)
+	if err != nil {
+		return permCacheEntry{}, errPermVerifyFailed
+	}
+
+	perms, err := userRepo.GetUserPermissions(ctx, userID)
+	if err != nil {
+		return permCacheEntry{}, errPermVerifyFailed
+	}
+
+	entry := permCacheEntry{
+		active:       true,
+		isSuperAdmin: isSuperAdmin,
+		isAdmin:      isAdmin,
+		perms:        perms,
+		expiresAt:    time.Now().Add(userPermCacheTTL),
+	}
+	userPermCache.Store(userID, entry)
+	return entry, nil
+}
+
+func isActiveAdminOrSuperAdmin(ctx context.Context, jwtSecret, authHeader string, userRepo repository.UserRepository) bool {
+	if jwtSecret == "" || userRepo == nil || !strings.HasPrefix(authHeader, "Bearer ") {
+		return false
+	}
+	tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
+	claims, err := utils.ValidateAccessToken(jwtSecret, tokenStr)
+	if err != nil || claims == nil || claims.UserID == "" {
+		return false
+	}
+	entry, err := loadUserPermEntry(ctx, claims.UserID, userRepo)
+	if err != nil || !entry.active {
+		return false
+	}
+	return entry.isSuperAdmin || entry.isAdmin
 }
 
 // GetClaimsFromContext retrieves JWT claims from request context.

@@ -3,7 +3,6 @@ package routes
 import (
 	"context"
 	"database/sql"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/handlers"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/middleware"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/repository"
+	"github.com/mochammadbagas/mmdbconnect-go-service/internal/service"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/utils"
 
 	"github.com/go-chi/chi/v5"
@@ -28,13 +28,15 @@ func Setup(
 	userHandler *handlers.UserHandler,
 	adminArticleHandler *handlers.AdminArticleHandler,
 	publicArticleHandler *handlers.PublicArticleHandler,
-	adminCategoryHandler *handlers.AdminCategoryHandler,
-	publicCategoryHandler *handlers.PublicCategoryHandler,
-	tagHandler *handlers.TagHandler,
+	adminArticleCategoryHandler *handlers.AdminArticleCategoryHandler,
+	publicArticleCategoryHandler *handlers.PublicArticleCategoryHandler,
+	articleTagHandler *handlers.ArticleTagHandler,
 	mediaHandler *handlers.MediaHandler,
 	analyticsHandler *handlers.AnalyticsHandler,
 	roleHandler *handlers.RoleHandler,
 	adminUserHandler *handlers.AdminUserHandler,
+	settingHandler *handlers.SettingHandler,
+	settingSvc service.SettingServiceInterface,
 	userRepo repository.UserRepository,
 	sqlDB ...*sql.DB,
 ) http.Handler {
@@ -42,12 +44,13 @@ func Setup(
 
 	// Global Middlewares
 	r.Use(chimiddleware.RequestID)
-	r.Use(chimiddleware.RealIP)
+	r.Use(middleware.TrustedClientIP(cfg.TrustedProxies))
 	r.Use(middleware.Logger(cfg))
 	r.Use(middleware.Recoverer())
 	r.Use(chimiddleware.Timeout(30 * time.Second))
 	r.Use(middleware.SecurityHeaders())
 	r.Use(middleware.CORS(cfg.AllowedOrigins))
+	r.Use(middleware.MaintenanceMode(settingSvc, cfg.JWTSecret, userRepo))
 
 	// Unified JSON 404 & 405 error handlers
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +109,7 @@ func Setup(
 	r.Get("/blog/{slug}", publicArticleHandler.Get)
 	r.Get("/articles/{slug}", publicArticleHandler.Get)
 	r.Get("/journal/{slug}", publicArticleHandler.Get)
-	r.Get("/categories/{slug}", publicCategoryHandler.ListArticlesByCategory)
+	r.Get("/article-categories/{slug}", publicArticleCategoryHandler.ListArticlesByCategory)
 
 	// API v1 Routes
 	r.Route("/api/v1", func(v1 chi.Router) {
@@ -126,10 +129,14 @@ func Setup(
 		)
 		v1.With(analyticsLimiter).Post("/articles/{id}/analytics", analyticsHandler.RecordEvent)
 
-		v1.Get("/categories", publicCategoryHandler.List)
-		v1.Get("/categories/{slug}/articles", publicCategoryHandler.ListArticlesByCategory)
+		v1.Get("/article-categories", publicArticleCategoryHandler.List)
+		v1.Get("/article-categories/{slug}/articles", publicArticleCategoryHandler.ListArticlesByCategory)
 
-		v1.Get("/tags", tagHandler.List)
+		v1.Get("/article-tags", articleTagHandler.ListPublic)
+
+		if settingHandler != nil {
+			v1.Get("/settings/public", settingHandler.GetPublic)
+		}
 
 		// Shared rate limiter for sensitive authentication & token verification endpoints
 		authLimiter := httprate.LimitBy(
@@ -199,19 +206,19 @@ func Setup(
 			admin.With(middleware.RequirePermission("articles.read", userRepo)).Get("/articles/{id}/revisions", adminArticleHandler.ListRevisions)
 			admin.With(middleware.RequirePermission("analytics.read", userRepo)).Get("/articles/{id}/analytics", analyticsHandler.GetArticleAnalytics)
 
-			// Categories CRUD
-			admin.With(middleware.RequirePermission("categories.manage", userRepo)).Get("/categories", adminCategoryHandler.List)
-			admin.With(middleware.RequirePermission("categories.manage", userRepo)).Post("/categories", adminCategoryHandler.Create)
-			admin.With(middleware.RequirePermission("categories.manage", userRepo)).Get("/categories/{id}", adminCategoryHandler.Get)
-			admin.With(middleware.RequirePermission("categories.manage", userRepo)).Put("/categories/{id}", adminCategoryHandler.Update)
-			admin.With(middleware.RequirePermission("categories.manage", userRepo)).Delete("/categories/{id}", adminCategoryHandler.Delete)
+			// Article Categories CRUD
+			admin.With(middleware.RequirePermission("article_categories.manage", userRepo)).Get("/article-categories", adminArticleCategoryHandler.List)
+			admin.With(middleware.RequirePermission("article_categories.manage", userRepo)).Post("/article-categories", adminArticleCategoryHandler.Create)
+			admin.With(middleware.RequirePermission("article_categories.manage", userRepo)).Get("/article-categories/{id}", adminArticleCategoryHandler.Get)
+			admin.With(middleware.RequirePermission("article_categories.manage", userRepo)).Put("/article-categories/{id}", adminArticleCategoryHandler.Update)
+			admin.With(middleware.RequirePermission("article_categories.manage", userRepo)).Delete("/article-categories/{id}", adminArticleCategoryHandler.Delete)
 
-			// Tags CRUD
-			admin.With(middleware.RequirePermission("tags.read", userRepo)).Get("/tags", tagHandler.List)
-			admin.With(middleware.RequirePermission("tags.create", userRepo)).Post("/tags", tagHandler.Create)
-			admin.With(middleware.RequirePermission("tags.read", userRepo)).Get("/tags/{id}", tagHandler.Get)
-			admin.With(middleware.RequirePermission("tags.update", userRepo)).Put("/tags/{id}", tagHandler.Update)
-			admin.With(middleware.RequirePermission("tags.delete", userRepo)).Delete("/tags/{id}", tagHandler.Delete)
+			// Article Tags CRUD
+			admin.With(middleware.RequirePermission("article_tags.read", userRepo)).Get("/article-tags", articleTagHandler.List)
+			admin.With(middleware.RequirePermission("article_tags.create", userRepo)).Post("/article-tags", articleTagHandler.Create)
+			admin.With(middleware.RequirePermission("article_tags.read", userRepo)).Get("/article-tags/{id}", articleTagHandler.Get)
+			admin.With(middleware.RequirePermission("article_tags.update", userRepo)).Put("/article-tags/{id}", articleTagHandler.Update)
+			admin.With(middleware.RequirePermission("article_tags.delete", userRepo)).Delete("/article-tags/{id}", articleTagHandler.Delete)
 
 			// Media Library Management (Replaces old /upload)
 			admin.With(middleware.RequirePermission("media.read", userRepo)).Get("/media", mediaHandler.List)
@@ -244,6 +251,13 @@ func Setup(
 			admin.With(middleware.RequirePermission("users.update", userRepo)).Put("/users/{id}/status", adminUserHandler.UpdateStatus)
 			admin.With(middleware.RequirePermission("users.update", userRepo)).Put("/users/{id}/roles", adminUserHandler.AssignRoles)
 			admin.With(middleware.RequirePermission("users.delete", userRepo)).Delete("/users/{id}", adminUserHandler.DeleteUser)
+
+			// Global Application Settings Management
+			if settingHandler != nil {
+				admin.With(middleware.RequirePermission("settings.manage", userRepo)).Get("/settings", settingHandler.ListAdmin)
+				admin.With(middleware.RequirePermission("settings.manage", userRepo)).Get("/settings/{key}", settingHandler.GetAdmin)
+				admin.With(middleware.RequirePermission("settings.manage", userRepo)).Put("/settings/{key}", settingHandler.UpdateAdmin)
+			}
 		})
 	})
 
@@ -251,11 +265,7 @@ func Setup(
 }
 
 func clientIPKey(r *http.Request) (string, error) {
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
-	return httprate.CanonicalizeIP(ip), nil
+	return httprate.CanonicalizeIP(middleware.GetClientIP(r)), nil
 }
 
 // noDirListingFS wraps an http.FileSystem to prevent directory browsing.

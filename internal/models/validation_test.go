@@ -2,7 +2,9 @@ package models
 
 import (
 	"errors"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/utils"
 )
@@ -244,13 +246,13 @@ func TestCreateRoleInputValidation(t *testing.T) {
 	}
 }
 
-func TestCategoryInputValidation(t *testing.T) {
-	empty := CategoryInput{}
+func TestArticleCategoryInputValidation(t *testing.T) {
+	empty := ArticleCategoryInput{}
 	if err := empty.Validate(); err == nil {
-		t.Fatal("expected error for empty CategoryInput")
+		t.Fatal("expected error for empty ArticleCategoryInput")
 	}
 
-	invalidSlug := CategoryInput{
+	invalidSlug := ArticleCategoryInput{
 		Name: "Tech Category",
 		Slug: "Invalid Slug With Spaces",
 	}
@@ -258,12 +260,35 @@ func TestCategoryInputValidation(t *testing.T) {
 		t.Fatal("expected error for invalid slug")
 	}
 
-	valid := CategoryInput{
+	valid := ArticleCategoryInput{
 		Name: "Tech Category",
 		Slug: "tech-category",
 	}
 	if err := valid.Validate(); err != nil {
-		t.Fatalf("expected valid CategoryInput to pass, got %v", err)
+		t.Fatalf("expected valid ArticleCategoryInput to pass, got %v", err)
+	}
+}
+
+func TestArticleTagInputValidation(t *testing.T) {
+	empty := ArticleTagInput{}
+	if err := empty.Validate(); err == nil {
+		t.Fatal("expected error for empty ArticleTagInput")
+	}
+
+	invalidSlug := ArticleTagInput{
+		Name: "Go",
+		Slug: "Invalid Tag Slug",
+	}
+	if err := invalidSlug.Validate(); err == nil {
+		t.Fatal("expected error for invalid tag slug")
+	}
+
+	valid := ArticleTagInput{
+		Name: "Go",
+		Slug: "go",
+	}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("expected valid ArticleTagInput to pass, got %v", err)
 	}
 }
 
@@ -278,5 +303,69 @@ func TestUpdateProfileInputValidation(t *testing.T) {
 	}
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("expected valid UpdateProfileInput to pass, got %v", err)
+	}
+}
+
+func TestArticle_ULIDsTagsAndUTF8SEOMetadata(t *testing.T) {
+	badULID := "not-a-ulid"
+	badArt := CreateArticleInput{
+		Title:           "Valid Title",
+		Content:         "<p>Body</p>",
+		FeaturedImageID: &badULID,
+	}
+	if err := badArt.Validate(); err == nil {
+		t.Fatal("expected error for invalid featured_image_id ULID")
+	}
+
+	oneCharTag := CreateArticleInput{
+		Title:   "Valid Title",
+		Content: "<p>Body</p>",
+		Tags:    []string{"x"},
+	}
+	if err := oneCharTag.Validate(); err == nil {
+		t.Fatal("expected error for 1-char tag name")
+	}
+
+	// Multi-byte UTF-8 SEO description truncation must stay valid UTF-8 (AUD-10d)
+	multiByte := strings.Repeat("あ", 170)
+	art := &Article{
+		Title:   "UTF8 Test",
+		Content: "<p>" + multiByte + "</p>",
+	}
+	art.ComputeSEOMetadata()
+	if !utf8.ValidString(art.SEODescription) {
+		t.Fatalf("expected valid UTF-8 in truncated SEODescription")
+	}
+	if len([]rune(art.SEODescription)) != 160 {
+		t.Fatalf("expected 160 runes in SEODescription, got %d", len([]rune(art.SEODescription)))
+	}
+}
+
+func TestAnalyticsEventInput_MaxLengths(t *testing.T) {
+	tooLongEvent := AnalyticsEventInput{
+		EventID:   strings.Repeat("e", 101),
+		SessionID: "sess-1",
+		EventType: EventTypeView,
+	}
+	if err := tooLongEvent.Validate(); err == nil {
+		t.Fatal("expected error for event_id > 100 chars")
+	}
+
+	tooLongSession := AnalyticsEventInput{
+		EventID:   "evt-1",
+		SessionID: strings.Repeat("s", 65),
+		EventType: EventTypeView,
+	}
+	if err := tooLongSession.Validate(); err == nil {
+		t.Fatal("expected error for session_id > 64 chars")
+	}
+
+	valid := AnalyticsEventInput{
+		EventID:   strings.Repeat("e", 100),
+		SessionID: strings.Repeat("s", 64),
+		EventType: EventTypeView,
+	}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("expected max-length boundary input to pass, got %v", err)
 	}
 }

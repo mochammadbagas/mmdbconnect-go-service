@@ -127,70 +127,100 @@ func (m *mockArticleRepo) CheckArticlePublishedExists(ctx context.Context, id st
 	return false, nil
 }
 
-type mockCategoryRepo struct {
-	catsByID map[string]*models.Category
+type mockArticleCategoryRepo struct {
+	catsByID map[string]*models.ArticleCategory
 }
 
-func newMockCategoryRepo() *mockCategoryRepo {
-	return &mockCategoryRepo{catsByID: make(map[string]*models.Category)}
+func newMockArticleCategoryRepo() *mockArticleCategoryRepo {
+	return &mockArticleCategoryRepo{catsByID: make(map[string]*models.ArticleCategory)}
 }
 
-func (m *mockCategoryRepo) List(ctx context.Context) ([]models.Category, error) { return nil, nil }
-func (m *mockCategoryRepo) GetByID(ctx context.Context, id string) (*models.Category, error) {
+func (m *mockArticleCategoryRepo) List(ctx context.Context) ([]models.ArticleCategory, error) {
+	return nil, nil
+}
+func (m *mockArticleCategoryRepo) ListPublic(ctx context.Context) ([]models.ArticleCategory, error) {
+	return nil, nil
+}
+func (m *mockArticleCategoryRepo) GetByID(ctx context.Context, id string) (*models.ArticleCategory, error) {
 	if c, ok := m.catsByID[id]; ok {
 		return c, nil
 	}
 	return nil, repository.ErrNotFound
 }
-func (m *mockCategoryRepo) GetBySlug(ctx context.Context, slug string) (*models.Category, error) {
+func (m *mockArticleCategoryRepo) GetBySlug(ctx context.Context, slug string) (*models.ArticleCategory, error) {
 	return nil, nil
 }
-func (m *mockCategoryRepo) Create(ctx context.Context, cat *models.Category) error {
+func (m *mockArticleCategoryRepo) Create(ctx context.Context, cat *models.ArticleCategory) error {
 	m.catsByID[cat.ID] = cat
 	return nil
 }
-func (m *mockCategoryRepo) Update(ctx context.Context, cat *models.Category) error { return nil }
-func (m *mockCategoryRepo) Delete(ctx context.Context, id string) error            { return nil }
-func (m *mockCategoryRepo) Count(ctx context.Context) (int64, error)               { return 0, nil }
-func (m *mockCategoryRepo) CountArticlesByCategoryID(ctx context.Context, categoryID string) (int64, error) {
+func (m *mockArticleCategoryRepo) Update(ctx context.Context, cat *models.ArticleCategory) error {
+	return nil
+}
+func (m *mockArticleCategoryRepo) Delete(ctx context.Context, id string) error { return nil }
+func (m *mockArticleCategoryRepo) Count(ctx context.Context) (int64, error)    { return 0, nil }
+func (m *mockArticleCategoryRepo) CountArticlesByCategoryID(ctx context.Context, categoryID string) (int64, error) {
 	return 0, nil
 }
 
-type mockTagRepo struct{}
+type mockArticleTagRepo struct{}
 
-func (m *mockTagRepo) List(ctx context.Context) ([]models.Tag, error)              { return nil, nil }
-func (m *mockTagRepo) GetByID(ctx context.Context, id string) (*models.Tag, error) { return nil, nil }
-func (m *mockTagRepo) GetBySlug(ctx context.Context, slug string) (*models.Tag, error) {
+func (m *mockArticleTagRepo) List(ctx context.Context) ([]models.ArticleTag, error) { return nil, nil }
+func (m *mockArticleTagRepo) ListPublic(ctx context.Context) ([]models.ArticleTag, error) {
 	return nil, nil
 }
-func (m *mockTagRepo) GetByName(ctx context.Context, name string) (*models.Tag, error) {
+func (m *mockArticleTagRepo) GetByID(ctx context.Context, id string) (*models.ArticleTag, error) {
 	return nil, nil
 }
-func (m *mockTagRepo) Create(ctx context.Context, tag *models.Tag) error { return nil }
-func (m *mockTagRepo) Update(ctx context.Context, tag *models.Tag) error { return nil }
-func (m *mockTagRepo) Delete(ctx context.Context, id string) error       { return nil }
-func (m *mockTagRepo) Count(ctx context.Context) (int64, error)          { return 0, nil }
-func (m *mockTagRepo) GetOrCreateTags(ctx context.Context, names []string) ([]models.Tag, error) {
-	var tags []models.Tag
+func (m *mockArticleTagRepo) GetBySlug(ctx context.Context, slug string) (*models.ArticleTag, error) {
+	return nil, nil
+}
+func (m *mockArticleTagRepo) GetByName(ctx context.Context, name string) (*models.ArticleTag, error) {
+	return nil, nil
+}
+func (m *mockArticleTagRepo) Create(ctx context.Context, tag *models.ArticleTag) error { return nil }
+func (m *mockArticleTagRepo) Update(ctx context.Context, tag *models.ArticleTag) error { return nil }
+func (m *mockArticleTagRepo) Delete(ctx context.Context, id string) error              { return nil }
+func (m *mockArticleTagRepo) Count(ctx context.Context) (int64, error)                 { return 0, nil }
+func (m *mockArticleTagRepo) GetOrCreateTags(ctx context.Context, names []string) ([]models.ArticleTag, error) {
+	var tags []models.ArticleTag
 	for _, n := range names {
-		tags = append(tags, models.Tag{ID: utils.NewULID(), Name: n, Slug: utils.GenerateSlug(n)})
+		tags = append(tags, models.ArticleTag{ID: utils.NewULID(), Name: n, Slug: utils.GenerateSlugWithPrefix(n, "article-tag", 100)})
 	}
 	return tags, nil
 }
 
 func TestArticleService_CRUDAndSoftDeleteSlugReuse(t *testing.T) {
 	articleRepo := newMockArticleRepo()
-	categoryRepo := newMockCategoryRepo()
-	tagRepo := &mockTagRepo{}
+	categoryRepo := newMockArticleCategoryRepo()
+	tagRepo := &mockArticleTagRepo{}
 
 	svc := service.NewArticleService(articleRepo, categoryRepo, tagRepo)
 	ctx := context.Background()
 
+	// Invalid category ID should return ErrArticleCategoryNotFound
+	missingCatID := utils.NewULID()
+	_, err := svc.Create(ctx, "author-123", models.CreateArticleInput{
+		Title:      "Article With Missing Category",
+		Content:    "<p>Content</p>",
+		CategoryID: &missingCatID,
+		Status:     models.StatusPublished,
+	})
+	if !errors.Is(err, service.ErrArticleCategoryNotFound) {
+		t.Fatalf("expected ErrArticleCategoryNotFound, got %v", err)
+	}
+
+	// Valid category ID should pass
+	validCatID := utils.NewULID()
+	_ = categoryRepo.Create(ctx, &models.ArticleCategory{ID: validCatID, Name: "Go", Slug: "go"})
+
 	// 1. Create Article A with title "Belajar Golang"
 	input1 := models.CreateArticleInput{
-		Title:   "Belajar Golang",
-		Content: "<p>Halo Dunia</p>",
-		Status:  models.StatusPublished,
+		Title:      "Belajar Golang",
+		Content:    "<p>Halo Dunia</p>",
+		CategoryID: &validCatID,
+		Tags:       []string{"Go", "Backend"},
+		Status:     models.StatusPublished,
 	}
 	artA, err := svc.Create(ctx, "author-123", input1)
 	if err != nil {
@@ -232,5 +262,88 @@ func TestArticleService_CRUDAndSoftDeleteSlugReuse(t *testing.T) {
 	}
 	if !strings.HasPrefix(artC.Slug, "article-") {
 		t.Errorf("BUG-03 REGRESSION: expected fallback slug starting with 'article-', got %q", artC.Slug)
+	}
+}
+
+type mockMediaRepoForArticleTest struct {
+	medias map[string]*models.Media
+}
+
+func (m *mockMediaRepoForArticleTest) Create(ctx context.Context, media *models.Media) error {
+	m.medias[media.ID] = media
+	return nil
+}
+func (m *mockMediaRepoForArticleTest) GetByID(ctx context.Context, id string) (*models.Media, error) {
+	if item, ok := m.medias[id]; ok {
+		return item, nil
+	}
+	return nil, repository.ErrMediaNotFound
+}
+func (m *mockMediaRepoForArticleTest) List(ctx context.Context, limit, offset int32) ([]models.Media, int64, error) {
+	return nil, 0, nil
+}
+func (m *mockMediaRepoForArticleTest) Delete(ctx context.Context, id string) error { return nil }
+func (m *mockMediaRepoForArticleTest) IsInUse(ctx context.Context, id string) (bool, error) {
+	return false, nil
+}
+
+func TestArticleService_MediaCheckAndStatusTransitions(t *testing.T) {
+	articleRepo := newMockArticleRepo()
+	categoryRepo := newMockArticleCategoryRepo()
+	tagRepo := &mockArticleTagRepo{}
+	mediaRepo := &mockMediaRepoForArticleTest{medias: make(map[string]*models.Media)}
+
+	svc := service.NewArticleService(articleRepo, categoryRepo, tagRepo)
+	svc.SetMediaRepository(mediaRepo)
+	ctx := context.Background()
+
+	// 1. Missing featured_image_id -> ErrMediaNotFound (AUD-05)
+	missingMediaID := utils.NewULID()
+	_, err := svc.Create(ctx, "author-1", models.CreateArticleInput{
+		Title:           "With Missing Media",
+		Content:         "<p>Body</p>",
+		FeaturedImageID: &missingMediaID,
+		Status:          models.StatusDraft,
+	})
+	if !errors.Is(err, service.ErrMediaNotFound) {
+		t.Fatalf("expected ErrMediaNotFound for missing featured_image_id, got %v", err)
+	}
+
+	// 2. Status transition: published -> scheduled -> draft -> published (AUD-09b)
+	pastPublished := time.Now().UTC().Add(-48 * time.Hour)
+	created, err := svc.Create(ctx, "author-1", models.CreateArticleInput{
+		Title:       "Lifecycle Article",
+		Content:     "<p>Lifecycle body</p>",
+		Status:      models.StatusPublished,
+		PublishedAt: &pastPublished,
+	})
+	if err != nil {
+		t.Fatalf("failed to create article: %v", err)
+	}
+
+	nextWeek := time.Now().UTC().Add(7 * 24 * time.Hour)
+	scheduled, err := svc.Update(ctx, created.ID, "author-1", models.UpdateArticleInput{
+		Title:       created.Title,
+		Content:     created.Content,
+		Status:      models.StatusScheduled,
+		ScheduledAt: &nextWeek,
+	})
+	if err != nil {
+		t.Fatalf("failed to transition published -> scheduled: %v", err)
+	}
+	if scheduled.PublishedAt == nil || !scheduled.PublishedAt.Equal(nextWeek) {
+		t.Fatalf("expected PublishedAt to update to ScheduledAt (%v), got %v", nextWeek, scheduled.PublishedAt)
+	}
+
+	drafted, err := svc.Update(ctx, created.ID, "author-1", models.UpdateArticleInput{
+		Title:   created.Title,
+		Content: created.Content,
+		Status:  models.StatusDraft,
+	})
+	if err != nil {
+		t.Fatalf("failed to transition scheduled -> draft: %v", err)
+	}
+	if drafted.ScheduledAt != nil || drafted.PublishedAt != nil {
+		t.Fatalf("expected ScheduledAt & PublishedAt cleared on draft, got scheduled=%v published=%v", drafted.ScheduledAt, drafted.PublishedAt)
 	}
 }

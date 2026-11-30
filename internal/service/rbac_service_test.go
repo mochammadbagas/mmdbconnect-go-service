@@ -281,4 +281,24 @@ func TestRBACService_Permissions(t *testing.T) {
 	if !errors.Is(err, ErrPermissionNotFound) {
 		t.Errorf("expected ErrPermissionNotFound, got: %v", err)
 	}
+
+	// 7. AssignPermissionsToRole validates empty permission_ids & nonexistent permission IDs
+	err = svc.AssignPermissionsToRole(ctx, roleWithPerms.ID, models.AssignPermissionsInput{
+		PermissionIDs: []string{},
+	})
+	if err == nil {
+		t.Fatal("expected validation error for empty permission_ids")
+	}
+	err = svc.AssignPermissionsToRole(ctx, roleWithPerms.ID, models.AssignPermissionsInput{
+		PermissionIDs: []string{utils.NewULID()},
+	})
+	if !errors.Is(err, ErrPermissionNotFound) {
+		t.Errorf("expected ErrPermissionNotFound for nonexistent permission ID, got: %v", err)
+	}
+	err = svc.AssignPermissionsToRole(ctx, roleWithPerms.ID, models.AssignPermissionsInput{
+		PermissionIDs: []string{perm2.ID},
+	})
+	if err != nil {
+		t.Errorf("expected AssignPermissionsToRole to succeed for valid permission ID, got: %v", err)
+	}
 }

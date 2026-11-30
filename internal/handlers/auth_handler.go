@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"errors"
-	"net"
 	"net/http"
 	"strings"
 
@@ -171,6 +170,14 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.authSvc.ChangePassword(r.Context(), userID, input); err != nil {
+		if errors.Is(err, service.ErrUserNotFound) {
+			utils.ErrorCode(w, http.StatusNotFound, "USER_NOT_FOUND", err.Error())
+			return
+		}
+		if errors.Is(err, service.ErrIncorrectOldPassword) {
+			utils.ErrorCode(w, http.StatusBadRequest, "INCORRECT_PASSWORD", err.Error())
+			return
+		}
 		utils.ValidationError(w, err)
 		return
 	}
@@ -331,11 +338,7 @@ func (h *AuthHandler) clearRefreshTokenCookie(w http.ResponseWriter) {
 }
 
 func getClientIP(r *http.Request) string {
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
-	ip = strings.TrimSpace(ip)
+	ip := strings.TrimSpace(middleware.GetClientIP(r))
 	if len(ip) > 45 {
 		ip = ip[:45]
 	}

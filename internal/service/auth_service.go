@@ -27,6 +27,7 @@ var (
 	ErrAuthTokenInvalid     = errors.New("invalid or expired token")
 	ErrAuthTokenUsed        = errors.New("token has already been used")
 	ErrEmailAlreadyVerified = errors.New("email address is already verified")
+	ErrIncorrectOldPassword = errors.New("incorrect old password")
 )
 
 type AuthServiceInterface interface {
@@ -387,13 +388,19 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID string, input m
 
 	user, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return ErrUserNotFound
+		}
 		return err
 	}
 
 	// Validate old password
 	match, err := argon2id.ComparePasswordAndHash(input.OldPassword, user.PasswordHash)
-	if err != nil || !match {
-		return errors.New("incorrect old password")
+	if err != nil {
+		return err
+	}
+	if !match {
+		return ErrIncorrectOldPassword
 	}
 
 	// Hash new password

@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -89,7 +90,8 @@ func (h *MediaHandler) Upload(w http.ResponseWriter, r *http.Request) {
 
 	media, err := h.mediaSvc.Upload(r.Context(), file, header.Filename, mimeType, header.Size, userID)
 	if err != nil {
-		utils.ErrorCode(w, http.StatusInternalServerError, "UPLOAD_FAILED", err.Error())
+		slog.ErrorContext(r.Context(), "media upload failed", slog.Any("error", err))
+		utils.ErrorCode(w, http.StatusInternalServerError, "UPLOAD_FAILED", "failed to upload media")
 		return
 	}
 

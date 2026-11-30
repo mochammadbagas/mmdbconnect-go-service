@@ -6,11 +6,11 @@
 @baseUrl = http://localhost:8080
 
 # Insert the access token obtained from login / register / refresh response:
-@accessToken = 
-@refreshToken = 
+@accessToken =
+@refreshToken =
 
 # Insert verification / reset token obtained from LogMailer console or Resend inbox:
-@sampleToken = 
+@sampleToken =
 
 # Replace with actual ULID when testing detail / update / delete endpoints:
 @sampleArticleId = 01ARZ3NDEKTSV4RRFFQ69G5FAV
@@ -217,7 +217,7 @@ Content-Type: application/json
 GET {{baseUrl}}/api/v1/articles?page=1&per_page=10&search=&category=&tag=&is_featured=
 
 ### 3.2 Article Detail by Slug
-GET {{baseUrl}}/api/v1/articles/building-rest-apis-with-go
+GET {{baseUrl}}/api/v1/articles/building-high-performance-rest-apis-with-go
 
 ### 3.3 Record Article Analytics Event (Idempotent via X-Event-ID or JSON)
 POST {{baseUrl}}/api/v1/articles/{{sampleArticleId}}/analytics
@@ -233,20 +233,26 @@ X-Session-ID: sess_987654321
   "scroll_depth": 75
 }
 
-### 3.4 List All Public Categories
-GET {{baseUrl}}/api/v1/categories
+### 3.4 List All Public Article Categories
+GET {{baseUrl}}/api/v1/article-categories
 
-### 3.5 Articles by Category Slug
-GET {{baseUrl}}/api/v1/categories/tutorials-tech/articles?page=1&per_page=10
+### 3.5 Articles by Article Category Slug
+GET {{baseUrl}}/api/v1/article-categories/tutorials-tech/articles?page=1&per_page=10
 
-### 3.6 List All Public Tags
-GET {{baseUrl}}/api/v1/tags
+### 3.6 List All Public Article Tags
+GET {{baseUrl}}/api/v1/article-tags
 
-### 3.7 Public Tag Detail by Slug
-GET {{baseUrl}}/api/v1/tags/golang
+### 3.7 SEO-Friendly Article Category URL Alias
+GET {{baseUrl}}/article-categories/tutorials-tech
 
-### 3.8 SEO-Friendly URL Alias
-GET {{baseUrl}}/articles/building-rest-apis-with-go
+### 3.8 SEO-Friendly Article URL Alias
+GET {{baseUrl}}/articles/building-high-performance-rest-apis-with-go
+
+### 3.9 SEO-Friendly Blog URL Alias
+GET {{baseUrl}}/blog/building-high-performance-rest-apis-with-go
+
+### 3.10 SEO-Friendly Journal URL Alias
+GET {{baseUrl}}/journal/building-high-performance-rest-apis-with-go
 
 
 ### =========================================================================
@@ -271,7 +277,7 @@ Content-Type: application/json
   "featured_image_id": "{{sampleMediaId}}",
   "og_image_id": "{{sampleMediaId}}",
   "tags": ["Go", "MySQL", "Clean Architecture"],
-  "related_ids": [],
+  "related_article_ids": [],
   "meta_title": "Optimizing MySQL and Go REST Architecture",
   "meta_description": "Best practices for high-concurrency Go REST backends.",
   "is_featured": true,
@@ -309,16 +315,16 @@ Authorization: Bearer {{accessToken}}
 GET {{baseUrl}}/api/v1/admin/articles/{{sampleArticleId}}/revisions
 Authorization: Bearer {{accessToken}}
 
-### 4.7 List All Categories (Admin)
-GET {{baseUrl}}/api/v1/admin/categories
+### 4.7 List All Article Categories (Admin)
+GET {{baseUrl}}/api/v1/admin/article-categories
 Authorization: Bearer {{accessToken}}
 
-### 4.7b Get Category by ULID (Admin)
-GET {{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}
+### 4.7b Get Article Category by ULID (Admin)
+GET {{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}
 Authorization: Bearer {{accessToken}}
 
-### 4.8 Create New Category
-POST {{baseUrl}}/api/v1/admin/categories
+### 4.8 Create New Article Category
+POST {{baseUrl}}/api/v1/admin/article-categories
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
@@ -328,8 +334,8 @@ Content-Type: application/json
   "description": "Cloud computing, infrastructure as code, and container orchestration."
 }
 
-### 4.9 Update Category by ULID
-PUT {{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}
+### 4.9 Update Article Category by ULID
+PUT {{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
@@ -339,16 +345,20 @@ Content-Type: application/json
   "description": "Enterprise cloud architecture and DevOps practices."
 }
 
-### 4.10 Delete Category by ULID (Protected if Category Has Articles)
-DELETE {{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}
+### 4.10 Delete Article Category by ULID (Protected if Category Has Articles)
+DELETE {{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}
 Authorization: Bearer {{accessToken}}
 
-### 4.11 List All Tags (Admin)
-GET {{baseUrl}}/api/v1/admin/tags
+### 4.11 List All Article Tags (Admin)
+GET {{baseUrl}}/api/v1/admin/article-tags
 Authorization: Bearer {{accessToken}}
 
-### 4.12 Create New Tag
-POST {{baseUrl}}/api/v1/admin/tags
+### 4.11b Get Article Tag by ULID (Admin)
+GET {{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}
+Authorization: Bearer {{accessToken}}
+
+### 4.12 Create New Article Tag
+POST {{baseUrl}}/api/v1/admin/article-tags
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
@@ -357,8 +367,8 @@ Content-Type: application/json
   "slug": "microservices"
 }
 
-### 4.13 Update Tag by ULID
-PUT {{baseUrl}}/api/v1/admin/tags/{{sampleTagId}}
+### 4.13 Update Article Tag by ULID
+PUT {{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
@@ -367,8 +377,8 @@ Content-Type: application/json
   "slug": "distributed-systems"
 }
 
-### 4.14 Delete Tag by ULID
-DELETE {{baseUrl}}/api/v1/admin/tags/{{sampleTagId}}
+### 4.14 Delete Article Tag by ULID
+DELETE {{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}
 Authorization: Bearer {{accessToken}}
 
 ### 4.15 Upload Media Asset (Image Sniffing, Renaming & Metadata Extraction)
@@ -541,3 +551,48 @@ Content-Type: application/json
 # Note: Protected against deleting the last active Super Admin (HTTP 403)
 DELETE {{baseUrl}}/api/v1/admin/users/{{sampleUserId}}
 Authorization: Bearer {{accessToken}}
+
+
+### =========================================================================
+### 7. GLOBAL SETTINGS & MAINTENANCE MODE
+### =========================================================================
+
+### 7.1 Get Public Settings (No Auth, Safe Defaults + Cached)
+GET {{baseUrl}}/api/v1/settings/public
+
+### 7.2 List All Allowlisted Settings (Admin - settings.manage)
+GET {{baseUrl}}/api/v1/admin/settings
+Authorization: Bearer {{accessToken}}
+
+### 7.3 Get Single Setting by Key (Admin - settings.manage)
+GET {{baseUrl}}/api/v1/admin/settings/maintenance_mode
+Authorization: Bearer {{accessToken}}
+
+### 7.4 Toggle Maintenance Mode (Admin - settings.manage)
+PUT {{baseUrl}}/api/v1/admin/settings/maintenance_mode
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "value": {
+    "enabled": true,
+    "message": "Website sedang dalam pemeliharaan rutin. Silakan kembali beberapa saat lagi.",
+    "retry_after_seconds": 1800
+  }
+}
+
+### 7.5 Update Site Profile Setting (Admin - settings.manage)
+PUT {{baseUrl}}/api/v1/admin/settings/site_profile
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "value": {
+    "site_name": "mmdbconnect",
+    "tagline": "Engineering, Architecture & Personal Notes",
+    "description": "Personal website and technical journal.",
+    "logo_media_id": null,
+    "favicon_media_id": null,
+    "footer_text": "All rights reserved."
+  }
+}

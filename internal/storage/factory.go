@@ -20,6 +20,7 @@ func New(cfg *config.Config) Storage {
 		}
 
 		s3Storage, err := NewS3Storage(context.Background(), S3Config{
+			DriverName:      driver,
 			Bucket:          cfg.S3Bucket,
 			Region:          cfg.S3Region,
 			Endpoint:        cfg.S3Endpoint,

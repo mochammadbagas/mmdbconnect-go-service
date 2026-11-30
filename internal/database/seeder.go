@@ -2,7 +2,9 @@ package database
 
 import (
 	"database/sql"
+	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/config"
@@ -29,6 +31,10 @@ func Seed(db *sql.DB, cfg *config.Config) error {
 
 	var adminID string
 	if userCount == 0 {
+		if err := validateInitialAdminSeedConfig(cfg); err != nil {
+			return err
+		}
+
 		slog.Info("Seeding initial administrator account...")
 		passwordHash, err := argon2id.CreateHash(cfg.AdminPassword, argon2id.DefaultParams)
 		if err != nil {
@@ -54,26 +60,25 @@ func Seed(db *sql.DB, cfg *config.Config) error {
 			return err
 		}
 
-		slog.Info("Administrator account created successfully", slog.String("email", cfg.AdminEmail), slog.String("id", adminID))
-	} else {
-		// Find existing admin ID by email
-		_ = db.QueryRow("SELECT id FROM users WHERE email = ? LIMIT 1", cfg.AdminEmail).Scan(&adminID)
-	}
-
-	// Ensure admin user has super_admin role in user_roles
-	if adminID != "" {
 		if superAdminRoleID, ok := roleMap["super_admin"]; ok {
-			_, _ = db.Exec(
+			if _, err := db.Exec(
 				"INSERT IGNORE INTO user_roles (user_id, role_id, created_at) VALUES (?, ?, ?)",
 				adminID, superAdminRoleID, now,
-			)
-			// Also update legacy role column to super_admin
-			_, _ = db.Exec("UPDATE users SET role = 'super_admin' WHERE id = ?", adminID)
+			); err != nil {
+				return err
+			}
+		}
+
+		slog.Info("Administrator account created successfully", slog.String("email", cfg.AdminEmail), slog.String("id", adminID))
+	} else {
+		// Read-only lookup purely for article author attribution if sample articles need seeding; never alter roles on restart.
+		if err := db.QueryRow("SELECT id FROM users WHERE email = ? LIMIT 1", cfg.AdminEmail).Scan(&adminID); err != nil {
+			_ = db.QueryRow("SELECT id FROM users ORDER BY created_at ASC LIMIT 1").Scan(&adminID)
 		}
 	}
 
 	var categoryCount int64
-	if err := db.QueryRow("SELECT COUNT(*) FROM categories").Scan(&categoryCount); err != nil {
+	if err := db.QueryRow("SELECT COUNT(*) FROM article_categories").Scan(&categoryCount); err != nil {
 		return err
 	}
 
@@ -82,21 +87,21 @@ func Seed(db *sql.DB, cfg *config.Config) error {
 		slog.Info("Seeding initial categories, tags, and sample articles with ULID...")
 
 		cat1ID := utils.NewULID()
-		_, err := db.Exec("INSERT INTO categories (id, name, slug, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+		_, err := db.Exec("INSERT INTO article_categories (id, name, slug, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
 			cat1ID, "Software Engineering", "software-engineering", "System design, distributed systems, and best practices.", now, now)
 		if err != nil {
 			return err
 		}
 
 		cat2ID := utils.NewULID()
-		_, err = db.Exec("INSERT INTO categories (id, name, slug, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+		_, err = db.Exec("INSERT INTO article_categories (id, name, slug, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
 			cat2ID, "Tutorials & Tech", "tutorials-tech", "Step-by-step programming guides and tutorials.", now, now)
 		if err != nil {
 			return err
 		}
 
 		cat3ID := utils.NewULID()
-		_, err = db.Exec("INSERT INTO categories (id, name, slug, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+		_, err = db.Exec("INSERT INTO article_categories (id, name, slug, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
 			cat3ID, "Personal Journey", "personal-journey", "Reflections, career advice, and engineering notes.", now, now)
 		if err != nil {
 			return err
@@ -108,7 +113,7 @@ func Seed(db *sql.DB, cfg *config.Config) error {
 		for _, tName := range initialTags {
 			tID := utils.NewULID()
 			tSlug := utils.GenerateSlug(tName)
-			_, _ = db.Exec("INSERT INTO tags (id, name, slug, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+			_, _ = db.Exec("INSERT INTO article_tags (id, name, slug, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
 				tID, tName, tSlug, now, now)
 			tagMap[tName] = tID
 		}
@@ -141,7 +146,7 @@ func Seed(db *sql.DB, cfg *config.Config) error {
 		if err == nil {
 			for _, t := range []string{"Go", "REST API", "Backend"} {
 				if tID, ok := tagMap[t]; ok {
-					_, _ = db.Exec("INSERT INTO article_tags (article_id, tag_id, created_at) VALUES (?, ?, ?)", art1ID, tID, now)
+					_, _ = db.Exec("INSERT INTO article_tag_pivots (article_id, tag_id, created_at) VALUES (?, ?, ?)", art1ID, tID, now)
 				}
 			}
 		}
@@ -173,7 +178,7 @@ func Seed(db *sql.DB, cfg *config.Config) error {
 		)
 		if err == nil {
 			if tID, ok := tagMap["Career"]; ok {
-				_, _ = db.Exec("INSERT INTO article_tags (article_id, tag_id, created_at) VALUES (?, ?, ?)", art2ID, tID, now)
+				_, _ = db.Exec("INSERT INTO article_tag_pivots (article_id, tag_id, created_at) VALUES (?, ?, ?)", art2ID, tID, now)
 			}
 		}
 
@@ -209,6 +214,18 @@ func Seed(db *sql.DB, cfg *config.Config) error {
 	return nil
 }
 
+func validateInitialAdminSeedConfig(cfg *config.Config) error {
+	if cfg == nil {
+		return nil
+	}
+	if strings.EqualFold(strings.TrimSpace(cfg.AppEnv), "production") {
+		if strings.TrimSpace(cfg.AdminPassword) == "" || cfg.AdminPassword == "adminpassword123" {
+			return fmt.Errorf("refusing to seed initial admin with default or empty ADMIN_PASSWORD in production")
+		}
+	}
+	return nil
+}
+
 type roleSeed struct {
 	Name        string
 	DisplayName string
@@ -226,7 +243,7 @@ func seedRBAC(db *sql.DB, now time.Time) (map[string]string, error) {
 	// 1. Roles
 	roles := []roleSeed{
 		{Name: "super_admin", DisplayName: "Super Admin", Description: "Full administrative access to all system resources"},
-		{Name: "admin", DisplayName: "Admin", Description: "Manages users, content, categories, tags, and media"},
+		{Name: "admin", DisplayName: "Admin", Description: "Manages users, articles, article categories, article tags, and media"},
 		{Name: "user", DisplayName: "User", Description: "Standard application user"},
 	}
 
@@ -268,11 +285,11 @@ func seedRBAC(db *sql.DB, now time.Time) (map[string]string, error) {
 		{Name: "articles.create", Description: "Create articles"},
 		{Name: "articles.update", Description: "Update articles"},
 		{Name: "articles.delete", Description: "Delete articles"},
-		{Name: "categories.manage", Description: "Manage categories"},
-		{Name: "tags.read", Description: "View tags"},
-		{Name: "tags.create", Description: "Create tags"},
-		{Name: "tags.update", Description: "Update tags"},
-		{Name: "tags.delete", Description: "Delete tags"},
+		{Name: "article_categories.manage", Description: "Manage article categories"},
+		{Name: "article_tags.read", Description: "View article tags"},
+		{Name: "article_tags.create", Description: "Create article tags"},
+		{Name: "article_tags.update", Description: "Update article tags"},
+		{Name: "article_tags.delete", Description: "Delete article tags"},
 		{Name: "media.read", Description: "View media library"},
 		{Name: "media.upload", Description: "Upload media files"},
 		{Name: "media.delete", Description: "Delete media files"},
@@ -309,13 +326,13 @@ func seedRBAC(db *sql.DB, now time.Time) (map[string]string, error) {
 		}
 	}
 
-	// Admin gets users.read, articles.*, categories.manage, tags.*, media.*, analytics.read, settings.manage
+	// Admin gets users.read, articles.*, article_categories.manage, article_tags.*, media.*, analytics.read, settings.manage
 	if adminRoleID, ok := roleMap["admin"]; ok {
 		adminPerms := []string{
 			"users.read",
 			"articles.read", "articles.create", "articles.update", "articles.delete",
-			"categories.manage",
-			"tags.read", "tags.create", "tags.update", "tags.delete",
+			"article_categories.manage",
+			"article_tags.read", "article_tags.create", "article_tags.update", "article_tags.delete",
 			"media.read", "media.upload", "media.delete",
 			"analytics.read",
 			"settings.manage",

@@ -14,6 +14,19 @@ var (
 
 // GenerateSlug transforms a title into a URL-friendly, lowercase, hyphen-separated slug.
 func GenerateSlug(title string) string {
+	return GenerateSlugWithPrefix(title, "article", 255)
+}
+
+// GenerateSlugWithPrefix transforms text into a URL-friendly slug capped at maxLen,
+// falling back to "<fallbackPrefix>-<ulid>" when the sanitized result is empty.
+func GenerateSlugWithPrefix(title string, fallbackPrefix string, maxLen int) string {
+	if maxLen <= 0 {
+		maxLen = 255
+	}
+	if strings.TrimSpace(fallbackPrefix) == "" {
+		fallbackPrefix = "item"
+	}
+
 	// 1. Lowercase
 	s := strings.ToLower(title)
 
@@ -38,15 +51,19 @@ func GenerateSlug(title string) string {
 	// 6. Trim leading and trailing hyphens
 	s = strings.Trim(s, "-")
 
-	// 7. Enforce maximum length limit of 255 characters (MySQL VARCHAR(255) safe)
-	if len(s) > 255 {
-		s = s[:255]
+	// 7. Enforce maximum length limit without leaving a trailing hyphen
+	if len(s) > maxLen {
+		s = s[:maxLen]
 		s = strings.TrimRight(s, "-")
 	}
 
 	// 8. Fallback for non-Latin scripts or pure emoji titles
 	if s == "" {
-		return fmt.Sprintf("article-%s", strings.ToLower(NewULID()))
+		fallback := fmt.Sprintf("%s-%s", fallbackPrefix, strings.ToLower(NewULID()))
+		if len(fallback) > maxLen {
+			return fallback[:maxLen]
+		}
+		return fallback
 	}
 
 	return s

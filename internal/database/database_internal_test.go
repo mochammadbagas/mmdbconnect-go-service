@@ -42,3 +42,18 @@ func TestEnsureDatabaseExists_Validation(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateInitialAdminSeedConfig(t *testing.T) {
+	if err := validateInitialAdminSeedConfig(&config.Config{AppEnv: "production", AdminPassword: "adminpassword123"}); err == nil {
+		t.Fatal("expected error when seeding default password in production")
+	}
+	if err := validateInitialAdminSeedConfig(&config.Config{AppEnv: "production", AdminPassword: ""}); err == nil {
+		t.Fatal("expected error when seeding empty password in production")
+	}
+	if err := validateInitialAdminSeedConfig(&config.Config{AppEnv: "production", AdminPassword: "StrongProdPassword!2026"}); err != nil {
+		t.Fatalf("expected strong production password to pass, got: %v", err)
+	}
+	if err := validateInitialAdminSeedConfig(&config.Config{AppEnv: "development", AdminPassword: "adminpassword123"}); err != nil {
+		t.Fatalf("expected default dev password to pass in development, got: %v", err)
+	}
+}

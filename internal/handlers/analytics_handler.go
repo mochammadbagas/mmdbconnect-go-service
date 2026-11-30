@@ -2,12 +2,12 @@ package handlers
 
 import (
 	"errors"
-	"net"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/mochammadbagas/mmdbconnect-go-service/internal/middleware"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/models"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/service"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/utils"
@@ -43,22 +43,7 @@ func (h *AnalyticsHandler) RecordEvent(w http.ResponseWriter, r *http.Request) {
 		input.SessionID = r.Header.Get("X-Session-ID")
 	}
 
-	ip := r.Header.Get("X-Forwarded-For")
-	if ip == "" {
-		ip = r.Header.Get("X-Real-IP")
-	}
-	if ip == "" {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err == nil {
-			ip = host
-		} else {
-			ip = r.RemoteAddr
-		}
-	} else if strings.Contains(ip, ",") {
-		// Take the first client IP in proxy chain
-		parts := strings.Split(ip, ",")
-		ip = strings.TrimSpace(parts[0])
-	}
+	ip := middleware.GetClientIP(r)
 
 	userAgent := r.UserAgent()
 
@@ -82,9 +67,10 @@ func (h *AnalyticsHandler) GetArticleAnalytics(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	now := time.Now().UTC()
-	startDate := now.AddDate(0, 0, -30)
-	endDate := now
+	today := time.Now().UTC()
+	startDay := today.AddDate(0, 0, -30)
+	startDate := time.Date(startDay.Year(), startDay.Month(), startDay.Day(), 0, 0, 0, 0, time.UTC)
+	endDate := time.Date(today.Year(), today.Month(), today.Day(), 23, 59, 59, 999999999, time.UTC)
 
 	if s := r.URL.Query().Get("start_date"); s != "" {
 		parsed, err := time.Parse("2006-01-02", s)

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -12,9 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/config"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/handlers"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/mailer"
+	"github.com/mochammadbagas/mmdbconnect-go-service/internal/middleware"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/models"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/repository"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/routes"
@@ -233,7 +238,8 @@ func (r *testUserRepo) GetUserPermissions(cex context.Context, userID string) ([
 		"roles.read", "roles.create", "roles.update", "roles.delete",
 		"permissions.read", "permissions.create", "permissions.update", "permissions.delete",
 		"articles.read", "articles.create", "articles.update", "articles.delete",
-		"categories.manage",
+		"article_categories.manage",
+		"article_tags.read", "article_tags.create", "article_tags.update", "article_tags.delete",
 	}, nil
 }
 
@@ -560,38 +566,41 @@ func (r *testRefreshTokenRepo) RevokeAllForUser(cex context.Context, userID stri
 }
 func (r *testRefreshTokenRepo) DeleteExpired(cex context.Context) error { return nil }
 
-type testCategoryRepo struct {
-	categories map[string]*models.Category
-	bySlug     map[string]*models.Category
+type testArticleCategoryRepo struct {
+	categories map[string]*models.ArticleCategory
+	bySlug     map[string]*models.ArticleCategory
 }
 
-func newTestCategoryRepo() *testCategoryRepo {
-	return &testCategoryRepo{
-		categories: make(map[string]*models.Category),
-		bySlug:     make(map[string]*models.Category),
+func newTestArticleCategoryRepo() *testArticleCategoryRepo {
+	return &testArticleCategoryRepo{
+		categories: make(map[string]*models.ArticleCategory),
+		bySlug:     make(map[string]*models.ArticleCategory),
 	}
 }
 
-func (r *testCategoryRepo) List(cex context.Context) ([]models.Category, error) {
-	var list []models.Category
+func (r *testArticleCategoryRepo) List(cex context.Context) ([]models.ArticleCategory, error) {
+	list := make([]models.ArticleCategory, 0, len(r.categories))
 	for _, c := range r.categories {
 		list = append(list, *c)
 	}
 	return list, nil
 }
-func (r *testCategoryRepo) GetByID(cex context.Context, id string) (*models.Category, error) {
+func (r *testArticleCategoryRepo) ListPublic(cex context.Context) ([]models.ArticleCategory, error) {
+	return r.List(cex)
+}
+func (r *testArticleCategoryRepo) GetByID(cex context.Context, id string) (*models.ArticleCategory, error) {
 	if c, ok := r.categories[id]; ok {
 		return c, nil
 	}
 	return nil, repository.ErrNotFound
 }
-func (r *testCategoryRepo) GetBySlug(cex context.Context, slug string) (*models.Category, error) {
+func (r *testArticleCategoryRepo) GetBySlug(cex context.Context, slug string) (*models.ArticleCategory, error) {
 	if c, ok := r.bySlug[slug]; ok {
 		return c, nil
 	}
 	return nil, repository.ErrNotFound
 }
-func (r *testCategoryRepo) Create(cex context.Context, cat *models.Category) error {
+func (r *testArticleCategoryRepo) Create(cex context.Context, cat *models.ArticleCategory) error {
 	if cat.ID == "" {
 		cat.ID = utils.NewULID()
 	}
@@ -599,12 +608,15 @@ func (r *testCategoryRepo) Create(cex context.Context, cat *models.Category) err
 	r.bySlug[cat.Slug] = cat
 	return nil
 }
-func (r *testCategoryRepo) Update(cex context.Context, cat *models.Category) error {
+func (r *testArticleCategoryRepo) Update(cex context.Context, cat *models.ArticleCategory) error {
+	if prev, ok := r.categories[cat.ID]; ok && prev.Slug != cat.Slug {
+		delete(r.bySlug, prev.Slug)
+	}
 	r.categories[cat.ID] = cat
 	r.bySlug[cat.Slug] = cat
 	return nil
 }
-func (r *testCategoryRepo) Delete(cex context.Context, id string) error {
+func (r *testArticleCategoryRepo) Delete(cex context.Context, id string) error {
 	if c, ok := r.categories[id]; ok {
 		delete(r.bySlug, c.Slug)
 		delete(r.categories, id)
@@ -612,56 +624,59 @@ func (r *testCategoryRepo) Delete(cex context.Context, id string) error {
 	}
 	return repository.ErrNotFound
 }
-func (r *testCategoryRepo) Count(cex context.Context) (int64, error) {
+func (r *testArticleCategoryRepo) Count(cex context.Context) (int64, error) {
 	return int64(len(r.categories)), nil
 }
-func (r *testCategoryRepo) CountArticlesByCategoryID(cex context.Context, categoryID string) (int64, error) {
+func (r *testArticleCategoryRepo) CountArticlesByCategoryID(cex context.Context, categoryID string) (int64, error) {
 	return 0, nil
 }
 
-type testTagRepo struct {
-	tags   map[string]*models.Tag
-	bySlug map[string]*models.Tag
+type testArticleTagRepo struct {
+	tags   map[string]*models.ArticleTag
+	bySlug map[string]*models.ArticleTag
 }
 
-func newTestTagRepo() *testTagRepo {
-	return &testTagRepo{
-		tags:   make(map[string]*models.Tag),
-		bySlug: make(map[string]*models.Tag),
+func newTestArticleTagRepo() *testArticleTagRepo {
+	return &testArticleTagRepo{
+		tags:   make(map[string]*models.ArticleTag),
+		bySlug: make(map[string]*models.ArticleTag),
 	}
 }
 
-func (r *testTagRepo) List(cex context.Context) ([]models.Tag, error) {
-	var list []models.Tag
+func (r *testArticleTagRepo) List(cex context.Context) ([]models.ArticleTag, error) {
+	list := make([]models.ArticleTag, 0, len(r.tags))
 	for _, t := range r.tags {
 		list = append(list, *t)
 	}
 	return list, nil
 }
-func (r *testTagRepo) GetByID(cex context.Context, id string) (*models.Tag, error) {
+func (r *testArticleTagRepo) ListPublic(cex context.Context) ([]models.ArticleTag, error) {
+	return r.List(cex)
+}
+func (r *testArticleTagRepo) GetByID(cex context.Context, id string) (*models.ArticleTag, error) {
 	if t, ok := r.tags[id]; ok {
 		c := *t
 		return &c, nil
 	}
-	return nil, repository.ErrTagNotFound
+	return nil, repository.ErrArticleTagNotFound
 }
-func (r *testTagRepo) GetBySlug(cex context.Context, slug string) (*models.Tag, error) {
+func (r *testArticleTagRepo) GetBySlug(cex context.Context, slug string) (*models.ArticleTag, error) {
 	if t, ok := r.bySlug[slug]; ok {
 		c := *t
 		return &c, nil
 	}
-	return nil, repository.ErrTagNotFound
+	return nil, repository.ErrArticleTagNotFound
 }
-func (r *testTagRepo) GetByName(cex context.Context, name string) (*models.Tag, error) {
+func (r *testArticleTagRepo) GetByName(cex context.Context, name string) (*models.ArticleTag, error) {
 	for _, t := range r.tags {
 		if t.Name == name {
 			c := *t
 			return &c, nil
 		}
 	}
-	return nil, repository.ErrTagNotFound
+	return nil, repository.ErrArticleTagNotFound
 }
-func (r *testTagRepo) Create(cex context.Context, tag *models.Tag) error {
+func (r *testArticleTagRepo) Create(cex context.Context, tag *models.ArticleTag) error {
 	if tag.ID == "" {
 		tag.ID = utils.NewULID()
 	}
@@ -669,34 +684,37 @@ func (r *testTagRepo) Create(cex context.Context, tag *models.Tag) error {
 	r.bySlug[tag.Slug] = tag
 	return nil
 }
-func (r *testTagRepo) Update(cex context.Context, tag *models.Tag) error {
+func (r *testArticleTagRepo) Update(cex context.Context, tag *models.ArticleTag) error {
+	if prev, ok := r.tags[tag.ID]; ok && prev.Slug != tag.Slug {
+		delete(r.bySlug, prev.Slug)
+	}
 	r.tags[tag.ID] = tag
 	r.bySlug[tag.Slug] = tag
 	return nil
 }
-func (r *testTagRepo) Delete(cex context.Context, id string) error {
+func (r *testArticleTagRepo) Delete(cex context.Context, id string) error {
 	if t, ok := r.tags[id]; ok {
 		delete(r.bySlug, t.Slug)
 		delete(r.tags, id)
 		return nil
 	}
-	return repository.ErrTagNotFound
+	return repository.ErrArticleTagNotFound
 }
-func (r *testTagRepo) Count(cex context.Context) (int64, error) {
+func (r *testArticleTagRepo) Count(cex context.Context) (int64, error) {
 	return int64(len(r.tags)), nil
 }
-func (r *testTagRepo) GetOrCreateTags(cex context.Context, tagNames []string) ([]models.Tag, error) {
-	var list []models.Tag
+func (r *testArticleTagRepo) GetOrCreateTags(cex context.Context, tagNames []string) ([]models.ArticleTag, error) {
+	var list []models.ArticleTag
 	for _, name := range tagNames {
 		name = strings.TrimSpace(name)
 		if name == "" {
 			continue
 		}
-		slug := utils.GenerateSlug(name)
+		slug := utils.GenerateSlugWithPrefix(name, "article-tag", 100)
 		if t, ok := r.bySlug[slug]; ok {
 			list = append(list, *t)
 		} else {
-			tag := &models.Tag{ID: utils.NewULID(), Name: name, Slug: slug}
+			tag := &models.ArticleTag{ID: utils.NewULID(), Name: name, Slug: slug}
 			_ = r.Create(cex, tag)
 			list = append(list, *tag)
 		}
@@ -853,6 +871,11 @@ func (r *testArticleRepo) CheckArticlePublishedExists(cex context.Context, id st
 }
 
 func setupTestServer(t *testing.T) (http.Handler, string, string) {
+	router, adminToken, password, _, _ := setupTestServerWithRepos(t)
+	return router, adminToken, password
+}
+
+func setupTestServerWithRepos(t *testing.T) (http.Handler, string, string, *testUserRepo, *config.Config) {
 	hashedPassword, err := argon2id.CreateHash("secret123", argon2id.DefaultParams)
 	if err != nil {
 		t.Fatalf("failed to hash password: %v", err)
@@ -882,8 +905,8 @@ func setupTestServer(t *testing.T) (http.Handler, string, string) {
 
 	refreshTokenRepo := newTestRefreshTokenRepo()
 	authTokenRepo := newTestAuthTokenRepo()
-	catRepo := newTestCategoryRepo()
-	tagRepo := newTestTagRepo()
+	catRepo := newTestArticleCategoryRepo()
+	tagRepo := newTestArticleTagRepo()
 	mediaRepo := newTestMediaRepo()
 	articleRepo := newTestArticleRepo()
 	analyticsRepo := newTestAnalyticsRepo()
@@ -905,9 +928,10 @@ func setupTestServer(t *testing.T) (http.Handler, string, string) {
 	mailSvc := mailer.NewLogMailer()
 	authSvc := service.NewAuthService(userRepo, profileRepo, refreshTokenRepo, authTokenRepo, mailSvc, cfg, roleRepo)
 	userSvc := service.NewUserService(userRepo, profileRepo, authTokenRepo, refreshTokenRepo, mailSvc, cfg)
-	categorySvc := service.NewCategoryService(catRepo)
-	tagSvc := service.NewTagService(tagRepo)
+	articleCategorySvc := service.NewArticleCategoryService(catRepo)
+	articleTagSvc := service.NewArticleTagService(tagRepo)
 	articleSvc := service.NewArticleService(articleRepo, catRepo, tagRepo)
+	articleSvc.SetMediaRepository(mediaRepo)
 
 	tempUploadDir := t.TempDir()
 	cfg.UploadDir = tempUploadDir
@@ -919,7 +943,18 @@ func setupTestServer(t *testing.T) (http.Handler, string, string) {
 	adminUserSvc := service.NewAdminUserService(userRepo, profileRepo, roleRepo, refreshTokenRepo)
 
 	now := time.Now().UTC()
+	seedCatID := utils.NewULID()
+	_ = catRepo.Create(context.Background(), &models.ArticleCategory{
+		ID:        seedCatID,
+		Name:      "Tutorials & Tech",
+		Slug:      "tutorials-tech",
+		CreatedAt: now,
+		UpdatedAt: now,
+	})
+
 	_ = articleRepo.Create(context.Background(), &models.Article{
+		ID:          utils.NewULID(),
+		CategoryID:  &seedCatID,
 		Title:       "Published Go Article",
 		Slug:        "published-go-article",
 		Content:     "<h1>Welcome</h1><p>This is a published article.</p>",
@@ -942,9 +977,9 @@ func setupTestServer(t *testing.T) (http.Handler, string, string) {
 	userHandler := handlers.NewUserHandler(userSvc, cfg, testStorage)
 	adminArticleHandler := handlers.NewAdminArticleHandler(articleSvc)
 	publicArticleHandler := handlers.NewPublicArticleHandler(articleSvc)
-	adminCategoryHandler := handlers.NewAdminCategoryHandler(categorySvc)
-	publicCategoryHandler := handlers.NewPublicCategoryHandler(categorySvc, articleSvc)
-	tagHandler := handlers.NewTagHandler(tagSvc)
+	adminArticleCategoryHandler := handlers.NewAdminArticleCategoryHandler(articleCategorySvc)
+	publicArticleCategoryHandler := handlers.NewPublicArticleCategoryHandler(articleCategorySvc, articleSvc)
+	articleTagHandler := handlers.NewArticleTagHandler(articleTagSvc)
 	mediaHandler := handlers.NewMediaHandler(mediaSvc)
 	analyticsHandler := handlers.NewAnalyticsHandler(analyticsSvc)
 	roleHandler := handlers.NewRoleHandler(rbacSvc)
@@ -956,13 +991,15 @@ func setupTestServer(t *testing.T) (http.Handler, string, string) {
 		userHandler,
 		adminArticleHandler,
 		publicArticleHandler,
-		adminCategoryHandler,
-		publicCategoryHandler,
-		tagHandler,
+		adminArticleCategoryHandler,
+		publicArticleCategoryHandler,
+		articleTagHandler,
 		mediaHandler,
 		analyticsHandler,
 		roleHandler,
 		adminUserHandler,
+		nil,
+		nil,
 		userRepo,
 	)
 
@@ -972,7 +1009,7 @@ func setupTestServer(t *testing.T) (http.Handler, string, string) {
 		t.Fatalf("failed to generate admin token: %v", err)
 	}
 
-	return router, adminToken, "secret123"
+	return router, adminToken, "secret123", userRepo, cfg
 }
 
 func TestPublicEndpoints(t *testing.T) {
@@ -1008,6 +1045,46 @@ func TestPublicEndpoints(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("expected 404 for draft article accessed publicly, got %d", rec.Code)
+	}
+
+	// 5. Public article categories list
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/article-categories", nil)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200 for /api/v1/article-categories, got %d", rec.Code)
+	}
+
+	// 6. Public articles by existing article category slug
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/article-categories/tutorials-tech/articles", nil)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200 for /api/v1/article-categories/tutorials-tech/articles, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 7. Public articles by non-existent article category slug returns 404 ARTICLE_CATEGORY_NOT_FOUND
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/article-categories/does-not-exist/articles", nil)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("expected 404 for unknown category slug, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 8. SEO vanity alias /article-categories/{slug}
+	req = httptest.NewRequest(http.MethodGet, "/article-categories/tutorials-tech", nil)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200 for /article-categories/tutorials-tech, got %d", rec.Code)
+	}
+
+	// 9. Public article tags list
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/article-tags", nil)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200 for /api/v1/article-tags, got %d", rec.Code)
 	}
 }
 
@@ -1133,7 +1210,7 @@ func TestAdminEndpointsWithJWT(t *testing.T) {
 
 	// 1. Create Category as Admin
 	catPayload := `{"name":"Backend Architecture"}`
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/categories", bytes.NewBufferString(catPayload))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/article-categories", bytes.NewBufferString(catPayload))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+adminToken)
 	rec := httptest.NewRecorder()
@@ -1142,10 +1219,19 @@ func TestAdminEndpointsWithJWT(t *testing.T) {
 		t.Fatalf("expected 201 for admin create category, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	var createdCat models.Category
+	var createdCat models.ArticleCategory
 	_ = json.NewDecoder(rec.Body).Decode(&createdCat)
 	if createdCat.ID == "" || len(createdCat.ID) != 26 {
 		t.Errorf("expected 26-char ULID for category ID, got %q", createdCat.ID)
+	}
+
+	// 1b. List Article Categories as Admin
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/admin/article-categories", nil)
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200 for admin list article categories, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
 	// 2. Create Article as Admin with ULID Category
@@ -1171,7 +1257,7 @@ func TestAdminEndpointsWithJWT(t *testing.T) {
 	}
 
 	// 2b. Get Category by ID as Admin
-	req = httptest.NewRequest(http.MethodGet, "/api/v1/admin/categories/"+createdCat.ID, nil)
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/admin/article-categories/"+createdCat.ID, nil)
 	req.Header.Set("Authorization", "Bearer "+adminToken)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -1179,8 +1265,8 @@ func TestAdminEndpointsWithJWT(t *testing.T) {
 		t.Errorf("expected 200 for admin get category by ID, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	// 2c. Get Category with invalid ID
-	req = httptest.NewRequest(http.MethodGet, "/api/v1/admin/categories/invalid-id", nil)
+	// 2c. Get Category with invalid ID -> 400 INVALID_ID
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/admin/article-categories/invalid-id", nil)
 	req.Header.Set("Authorization", "Bearer "+adminToken)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -1188,9 +1274,43 @@ func TestAdminEndpointsWithJWT(t *testing.T) {
 		t.Errorf("expected 400 for invalid category ID, got %d", rec.Code)
 	}
 
+	// 2c-ii. Update Category as Admin
+	catUpdatePayload := `{"name":"Backend Systems","slug":"backend-systems","description":"Updated desc"}`
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/admin/article-categories/"+createdCat.ID, bytes.NewBufferString(catUpdatePayload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200 for admin update article category, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 2c-iii. Delete Category as Admin
+	req = httptest.NewRequest(http.MethodDelete, "/api/v1/admin/article-categories/"+createdCat.ID, nil)
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200 for admin delete article category, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Getting deleted category returns 404 ARTICLE_CATEGORY_NOT_FOUND
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/admin/article-categories/"+createdCat.ID, nil)
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("expected 404 for deleted article category, got %d", rec.Code)
+	}
+	var catNotFoundResp utils.ErrorResponse
+	_ = json.NewDecoder(rec.Body).Decode(&catNotFoundResp)
+	if catNotFoundResp.Code != "ARTICLE_CATEGORY_NOT_FOUND" {
+		t.Errorf("expected error code ARTICLE_CATEGORY_NOT_FOUND, got %s", catNotFoundResp.Code)
+	}
+
 	// 2d. Tags CRUD as Admin
 	tagPayload := `{"name":"Golang"}`
-	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/tags", bytes.NewBufferString(tagPayload))
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/article-tags", bytes.NewBufferString(tagPayload))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+adminToken)
 	rec = httptest.NewRecorder()
@@ -1198,13 +1318,21 @@ func TestAdminEndpointsWithJWT(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("expected 201 for admin create tag, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	var createdTag models.Tag
+	var createdTag models.ArticleTag
 	_ = json.NewDecoder(rec.Body).Decode(&createdTag)
 	if createdTag.ID == "" || len(createdTag.ID) != 26 {
 		t.Errorf("expected 26-char ULID for tag ID, got %q", createdTag.ID)
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "/api/v1/admin/tags/"+createdTag.ID, nil)
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/admin/article-tags", nil)
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200 for admin list tags, got %d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/admin/article-tags/"+createdTag.ID, nil)
 	req.Header.Set("Authorization", "Bearer "+adminToken)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -1212,7 +1340,37 @@ func TestAdminEndpointsWithJWT(t *testing.T) {
 		t.Errorf("expected 200 for admin get tag by ID, got %d", rec.Code)
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "/api/v1/tags", nil)
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/admin/article-tags/"+createdTag.ID, bytes.NewBufferString(`{"name":"Go Lang","slug":"go-lang"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200 for admin update tag, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodDelete, "/api/v1/admin/article-tags/"+createdTag.ID, nil)
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200 for admin delete tag, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/admin/article-tags/"+createdTag.ID, nil)
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("expected 404 for deleted tag, got %d", rec.Code)
+	}
+	var tagNotFoundResp utils.ErrorResponse
+	_ = json.NewDecoder(rec.Body).Decode(&tagNotFoundResp)
+	if tagNotFoundResp.Code != "ARTICLE_TAG_NOT_FOUND" {
+		t.Errorf("expected error code ARTICLE_TAG_NOT_FOUND, got %s", tagNotFoundResp.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/article-tags", nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -1766,5 +1924,234 @@ func TestNotFoundAndMethodNotAllowed(t *testing.T) {
 	}
 	if methodResp.Code != "METHOD_NOT_ALLOWED" {
 		t.Errorf("expected code METHOD_NOT_ALLOWED, got %s", methodResp.Code)
+	}
+}
+
+func TestTaxonomyRBACPermissions(t *testing.T) {
+	router, _, _, userRepo, cfg := setupTestServerWithRepos(t)
+
+	editorID := utils.NewULID()
+	_ = userRepo.Create(context.Background(), &models.User{
+		ID:       editorID,
+		Username: "limited_editor",
+		Email:    "editor@test.com",
+		Role:     models.RoleAdmin,
+		Status:   models.StatusActive,
+	})
+	// Assign NO permissions initially
+	userRepo.userPerms[editorID] = []string{}
+	middleware.ClearUserPermissionCache(editorID)
+
+	editorToken, err := utils.GenerateAccessToken(cfg.JWTSecret, cfg.JWTAccessTTL, editorID, "limited_editor", "editor@test.com", models.RoleAdmin, models.RoleAdmin)
+	if err != nil {
+		t.Fatalf("failed to generate editor token: %v", err)
+	}
+
+	// 1. Without article_categories.manage -> 403
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/article-categories", bytes.NewBufferString(`{"name":"Forbidden Cat"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+editorToken)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 without article_categories.manage, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 2. Without article_tags.create -> 403
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/article-tags", bytes.NewBufferString(`{"name":"Forbidden Tag"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+editorToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 without article_tags.create, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 3. Grant domain-scoped permissions and clear cache -> 201
+	userRepo.userPerms[editorID] = []string{"article_categories.manage", "article_tags.read", "article_tags.create"}
+	middleware.ClearUserPermissionCache(editorID)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/article-categories", bytes.NewBufferString(`{"name":"Permitted Cat"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+editorToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 with article_categories.manage, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/article-tags", bytes.NewBufferString(`{"name":"Permitted Tag"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+editorToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 with article_tags.create, got %d (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+type failingMediaSvcForTest struct {
+	err error
+}
+
+func (f *failingMediaSvcForTest) Upload(ctx context.Context, file io.Reader, originalFilename, mimeType string, size int64, uploadedBy string) (*models.Media, error) {
+	return nil, f.err
+}
+func (f *failingMediaSvcForTest) GetByID(ctx context.Context, id string) (*models.Media, error) {
+	return nil, f.err
+}
+func (f *failingMediaSvcForTest) List(ctx context.Context, page, perPage int) ([]models.Media, int64, error) {
+	return nil, 0, f.err
+}
+func (f *failingMediaSvcForTest) Delete(ctx context.Context, id string) error {
+	return f.err
+}
+
+type capturingAnalyticsSvcForTest struct {
+	lastStart time.Time
+	lastEnd   time.Time
+}
+
+func (c *capturingAnalyticsSvcForTest) RecordEvent(ctx context.Context, articleID string, input models.AnalyticsEventInput, ip, userAgent string) error {
+	return nil
+}
+func (c *capturingAnalyticsSvcForTest) GetArticleAnalytics(ctx context.Context, articleID string, startDate, endDate time.Time) (*models.ArticleAnalyticsReport, error) {
+	c.lastStart = startDate
+	c.lastEnd = endDate
+	return &models.ArticleAnalyticsReport{}, nil
+}
+func (c *capturingAnalyticsSvcForTest) GetOverview(ctx context.Context) (*models.AnalyticsOverview, error) {
+	return &models.AnalyticsOverview{}, nil
+}
+func (c *capturingAnalyticsSvcForTest) Aggregate(ctx context.Context, date time.Time) error {
+	return nil
+}
+func (c *capturingAnalyticsSvcForTest) PruneRawEvents(ctx context.Context, retentionDays int) error {
+	return nil
+}
+
+func TestAuditFixRegressions(t *testing.T) {
+	router, adminToken, _ := setupTestServer(t)
+
+	// 1. AUD-03: ChangePassword wrong old password & RequestEmailChange wrong password / same email return 400 (never 500)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/change-password", bytes.NewBufferString(`{"old_password":"wrongpassword","new_password":"newpassword123"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for wrong old password, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/users/email/request-change", bytes.NewBufferString(`{"new_email":"other@test.com","password":"wrongpassword"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for wrong confirmation password, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/users/email/request-change", bytes.NewBufferString(`{"new_email":"admin@test.com","password":"secret123"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for same email request-change, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 2. AUD-04: AssignPermissions validates empty permission_ids & nonexistent permission ID without raw SQL error leak
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/roles", bytes.NewBufferString(`{"name":"auditor","display_name":"Auditor"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	var roleResp models.Role
+	_ = json.Unmarshal(rec.Body.Bytes(), &roleResp)
+
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/admin/roles/"+roleResp.ID+"/permissions", bytes.NewBufferString(`{"permission_ids":[]}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 VALIDATION_FAILED for empty permission_ids, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/admin/roles/"+roleResp.ID+"/permissions", bytes.NewBufferString(`{"permission_ids":["`+utils.NewULID()+`"]}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 PERMISSION_NOT_FOUND for nonexistent permission ULID, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 3. AUD-05: Missing featured_image_id returns 400 MEDIA_NOT_FOUND
+	artPayload := fmt.Sprintf(`{"title":"Missing Media Test","content":"<p>Body</p>","featured_image_id":%q,"status":"draft"}`, utils.NewULID())
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/articles", bytes.NewBufferString(artPayload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 MEDIA_NOT_FOUND for nonexistent featured_image_id, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 4. AUD-06: MediaHandler.Upload masks internal errors
+	secretErr := "internal S3 dial tcp 10.0.0.5:443 i/o timeout"
+	mediaH := handlers.NewMediaHandler(&failingMediaSvcForTest{err: errors.New(secretErr)})
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	part, _ := writer.CreateFormFile("image", "test.png")
+	_, _ = part.Write([]byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A})
+	_, _ = part.Write(make([]byte, 32))
+	writer.Close()
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/admin/media", body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req = req.WithContext(context.WithValue(req.Context(), middleware.UserIDContextKey, utils.NewULID()))
+	rec = httptest.NewRecorder()
+	mediaH.Upload(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 on media upload error, got %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), secretErr) {
+		t.Fatalf("expected internal error details masked from response body, got %s", rec.Body.String())
+	}
+
+	// 5. AUD-07a: AnalyticsHandler.GetArticleAnalytics normalizes default UTC day bounds
+	capSvc := &capturingAnalyticsSvcForTest{}
+	ah := handlers.NewAnalyticsHandler(capSvc)
+	chiR := chi.NewRouter()
+	chiR.Get("/articles/{id}/analytics", ah.GetArticleAnalytics)
+	req = httptest.NewRequest(http.MethodGet, "/articles/"+utils.NewULID()+"/analytics", nil)
+	rec = httptest.NewRecorder()
+	chiR.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for analytics query, got %d", rec.Code)
+	}
+	if capSvc.lastStart.Hour() != 0 || capSvc.lastStart.Minute() != 0 || capSvc.lastStart.Second() != 0 {
+		t.Fatalf("expected default startDate normalized to 00:00:00 UTC, got %v", capSvc.lastStart)
+	}
+	if capSvc.lastEnd.Hour() != 23 || capSvc.lastEnd.Minute() != 59 || capSvc.lastEnd.Second() != 59 {
+		t.Fatalf("expected default endDate normalized to 23:59:59 UTC, got %v", capSvc.lastEnd)
+	}
+
+	// 6. AUD-02: Spoofed X-Forwarded-For cannot bypass authLimiter
+	for i := 1; i <= 11; i++ {
+		loginReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBufferString(`{"email":"nobody@test.com","password":"wrong"}`))
+		loginReq.Header.Set("Content-Type", "application/json")
+		loginReq.Header.Set("X-Forwarded-For", fmt.Sprintf("203.0.113.%d", i))
+		loginReq.RemoteAddr = "198.51.100.99:12345"
+		loginRec := httptest.NewRecorder()
+		router.ServeHTTP(loginRec, loginReq)
+		if i <= 10 && loginRec.Code == http.StatusTooManyRequests {
+			t.Fatalf("unexpected rate limit at attempt %d", i)
+		}
+		if i == 11 && loginRec.Code != http.StatusTooManyRequests {
+			t.Fatalf("expected 429 RATE_LIMIT_EXCEEDED on 11th request despite X-Forwarded-For spoofing, got %d", loginRec.Code)
+		}
 	}
 }

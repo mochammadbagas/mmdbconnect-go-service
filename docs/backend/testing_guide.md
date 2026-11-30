@@ -1,7 +1,7 @@
 # Automated Testing Standards & Strategy
 
-**Document Type:** Testing Standards & Quality Assurance Architecture  
-**Target Audience:** Backend Developers & QA Engineers  
+**Document Type:** Testing Standards & Quality Assurance Architecture
+**Target Audience:** Backend Developers & QA Engineers
 **Target Metric:** Zero-Flake, Fast (<2s total suite), Isolated Unit & Integration Tests
 
 ---

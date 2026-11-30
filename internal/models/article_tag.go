@@ -7,8 +7,8 @@ import (
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/utils"
 )
 
-// Tag represents a content label/tag.
-type Tag struct {
+// ArticleTag represents an article taxonomy label/tag.
+type ArticleTag struct {
 	ID         string    `json:"id"`
 	Name       string    `json:"name"`
 	Slug       string    `json:"slug"`
@@ -17,23 +17,23 @@ type Tag struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
-// TagInput is the payload for creating or updating a tag.
-type TagInput struct {
+// ArticleTagInput is the payload for creating or updating an article tag.
+type ArticleTagInput struct {
 	Name string `json:"name"`
 	Slug string `json:"slug,omitempty"`
 }
 
-// Validate validates TagInput.
-func (i TagInput) Validate() error {
+// Validate validates ArticleTagInput.
+func (i ArticleTagInput) Validate() error {
 	v := utils.ValidationErrors{}
 
 	name := strings.TrimSpace(i.Name)
 	if name == "" {
-		v.Add("name", utils.ErrCodeRequired, "tag name is required")
+		v.Add("name", utils.ErrCodeRequired, "article tag name is required")
 	} else if len(name) < 2 {
-		v.Add("name", utils.ErrCodeTooShort, "tag name must be at least 2 characters long")
+		v.Add("name", utils.ErrCodeTooShort, "article tag name must be at least 2 characters long")
 	} else if len(name) > 100 {
-		v.Add("name", utils.ErrCodeTooLong, "tag name must not exceed 100 characters")
+		v.Add("name", utils.ErrCodeTooLong, "article tag name must not exceed 100 characters")
 	}
 
 	slug := strings.TrimSpace(i.Slug)

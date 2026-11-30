@@ -133,7 +133,51 @@ func (r *sqlMediaRepository) List(ctx context.Context, limit, offset int32) ([]m
 }
 
 func (r *sqlMediaRepository) Delete(ctx context.Context, id string) error {
-	return r.queries.DeleteMedia(ctx, id)
+	if r.db == nil {
+		if err := r.queries.DeleteMedia(ctx, id); err != nil {
+			if IsForeignKeyDeleteError(err) {
+				return ErrMediaInUse
+			}
+			return err
+		}
+		return nil
+	}
+
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var existingID string
+	if err := tx.QueryRowContext(ctx, "SELECT id FROM media WHERE id = ? FOR UPDATE", id).Scan(&existingID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrMediaNotFound
+		}
+		return err
+	}
+
+	qtx := r.queries.WithTx(tx)
+	inUseRes, err := qtx.IsMediaInUse(ctx, sqlc.IsMediaInUseParams{
+		FeaturedImageID: sql.NullString{String: id, Valid: true},
+		OgImageID:       sql.NullString{String: id, Valid: true},
+		MediaID:         id,
+	})
+	if err != nil {
+		return err
+	}
+	if inUseRes.Valid && inUseRes.Bool {
+		return ErrMediaInUse
+	}
+
+	if err := qtx.DeleteMedia(ctx, id); err != nil {
+		if IsForeignKeyDeleteError(err) {
+			return ErrMediaInUse
+		}
+		return err
+	}
+
+	return tx.Commit()
 }
 
 func (r *sqlMediaRepository) IsInUse(ctx context.Context, id string) (bool, error) {

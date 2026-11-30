@@ -1,7 +1,7 @@
 # Security Architecture & Role-Based Access Control (RBAC)
 
-**Document Type:** Security Specification & Authorization Guide  
-**Target Audience:** Backend Engineers, Security Auditors, and Frontend Developers  
+**Document Type:** Security Specification & Authorization Guide
+**Target Audience:** Backend Engineers, Security Auditors, and Frontend Developers
 **Standards:** RFC 6749 (OAuth 2.0), RFC 7519 (JWT), RFC 9106 (Argon2id), OWASP ASVS 4.0
 
 ---
@@ -118,8 +118,8 @@ Permissions follow a standardized dot-notated syntax:
 - `roles.read`, `roles.create`, `roles.update`, `roles.delete`
 - `permissions.read`, `permissions.create`, `permissions.update`, `permissions.delete`
 - `articles.read`, `articles.create`, `articles.update`, `articles.delete`
-- `categories.manage`
-- `tags.read`, `tags.manage`
+- `article_categories.manage`
+- `article_tags.read`, `article_tags.create`, `article_tags.update`, `article_tags.delete`
 - `media.upload`, `media.read`, `media.delete`
 - `analytics.read`
 - `settings.manage`
@@ -136,13 +136,13 @@ r.Use(middleware.JWTAuthMiddleware(cfg.JWTSecret))
 r.With(middleware.RequirePermission("users.delete", userRepo)).Delete("/admin/users/{id}", handler.DeleteUser)
 ```
 
-### 3.3. Super Admin Wildcard Bypass (`*`)
+### 3.3. Super Admin Wildcard Bypass (`*`) & Live Status Verification
 
-Accounts possessing the `super_admin` role automatically bypass granular permission lookups. The `PermissionMiddleware` detects the `super_admin` role claim in the JWT and allows the request through without querying the database.
+Accounts possessing the `super_admin` role automatically bypass granular permission lookups. However, `middleware.RequirePermission` never trusts raw JWT claims alone: it verifies live user `status == 'active'` and checks `super_admin` role membership against the database (or the 1-minute `sync.Map` cache), ensuring suspended/inactive accounts or demoted admins are blocked immediately.
 
 ### 3.4. In-Memory Permission Caching with Automatic Invalidation
 
-To eliminate redundant database lookups on high-frequency admin endpoints, `middleware.RequirePermission` caches user permissions in an in-memory thread-safe `sync.Map` with a 1-minute TTL. Whenever an administrator modifies role assignments (`AssignUserRoles`) or permission bindings (`AssignPermissionsToRole`), `middleware.ClearUserPermissionCache` is called immediately, ensuring authorization changes take effect instantly across the system.
+To eliminate redundant database lookups on high-frequency admin endpoints, `middleware.RequirePermission` caches user active status, `super_admin` flag, and permissions in an in-memory thread-safe `sync.Map` with a 1-minute TTL. Whenever an administrator modifies role assignments (`AssignUserRoles`), user status (`UpdateUserStatus`), or permission bindings (`AssignPermissionsToRole`), `middleware.ClearUserPermissionCache` is called immediately, ensuring authorization changes take effect instantly across the system.
 
 ### 3.5. Dual-Layer Role Synchronization (`users.role` & `user_roles`)
 
@@ -217,4 +217,9 @@ All HTTP responses carry standard OWASP security headers injected via `middlewar
 
 ### 6.3. Strict Route Parameter & ULID Validation
 
-All handlers serving parameterized routes (`/users/{id}`, `/admin/articles/{id}`, `/admin/roles/{id}`, `/admin/permissions/{id}`, `/admin/media/{id}`) validate the input format using `utils.IsValidULID`. Malformed or non-Crockford Base32 parameters are rejected immediately with HTTP 400 `INVALID_ID`, shielding database queries from executing against malformed identifiers.
+All handlers serving parameterized routes (`/users/{id}`, `/admin/articles/{id}`, `/admin/article-categories/{id}`, `/admin/article-tags/{id}`, `/admin/roles/{id}`, `/admin/permissions/{id}`, `/admin/media/{id}`) validate the input format using `utils.IsValidULID`. Malformed or non-Crockford Base32 parameters are rejected immediately with HTTP 400 `INVALID_ID`, shielding database queries from executing against malformed identifiers.
+
+### 6.4. Global Settings Allowlist & Maintenance Mode Gate
+
+- **Strict Allowlist & Schema Validation**: `/api/v1/admin/settings/{key}` (protected by `settings.manage`) only accepts known keys (`site_profile`, `seo_defaults`, `social_links`, `maintenance_mode`, `feature_flags`, `content_config`) and decodes JSON payloads with `DisallowUnknownFields()`. Secrets and credentials remain strictly in environment variables (`.env`), never in `settings`.
+- **Safe Maintenance Mode Bypass**: When `maintenance_mode.enabled` is `true`, `middleware.MaintenanceMode` blocks public traffic with `503 MAINTENANCE_MODE` (`Retry-After` + `Cache-Control: no-store`) while whitelisting `/health*`, `/uploads/*`, `/api/v1/settings/public`, `/api/v1/auth/*`, and `/api/v1/admin/*`. Additionally, active accounts holding `admin` or `super_admin` roles (verified against DB/cache) may preview public endpoints with `Authorization: Bearer <token>`, receiving `Cache-Control: private, no-store` and `Vary: Authorization`.

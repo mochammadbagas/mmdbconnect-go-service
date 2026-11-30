@@ -1,6 +1,6 @@
 # Panduan Pengujian API Menggunakan Postman
 
-Panduan ini mendokumentasikan langkah demi langkah pengujian seluruh endpoint **mmdbconnect go service** menggunakan Postman. Koleksi Postman resmi telah disediakan di dalam repository pada file [docs/postman_collection.json](postman_collection.json) dengan total **71 request siap uji**.
+Panduan ini mendokumentasikan langkah demi langkah pengujian seluruh endpoint **mmdbconnect go service** menggunakan Postman. Koleksi Postman resmi telah disediakan di dalam repository pada file [docs/tools/postman_collection.json](postman_collection.json) dengan total **75 request siap uji**.
 
 ---
 
@@ -10,7 +10,7 @@ Panduan ini mendokumentasikan langkah demi langkah pengujian seluruh endpoint **
 
 1. Buka aplikasi **Postman** (Desktop Client atau Web Agent).
 2. Klik tombol **Import** di pojok kiri atas workspace Anda.
-3. Pilih tab **File** dan arahkan ke file [docs/postman_collection.json](postman_collection.json), atau drag & drop file tersebut ke jendela Postman.
+3. Pilih tab **File** dan arahkan ke file [docs/tools/postman_collection.json](postman_collection.json), atau drag & drop file tersebut ke jendela Postman.
 4. Klik **Import**. Koleksi dengan nama **`mmdbconnect go service (ULID + RBAC + Articles & Analytics)`** akan muncul di sidebar koleksi Anda.
 
 ### 1.2 Konfigurasi Collection Variables
@@ -44,7 +44,7 @@ Koleksi ini menggunakan **Collection Variables** terintegrasi. Anda dapat memeri
 
 ## 2. Alur Pengujian Berurutan (Step-by-Step Testing Workflow)
 
-Ikuti urutan fase pengujian berikut agar setiap request mendapatkan data dependensi yang diperlukan. Seluruh **71 request** diuji secara sistematis:
+Ikuti urutan fase pengujian berikut agar setiap request mendapatkan data dependensi yang diperlukan. Seluruh **75 request** diuji secara sistematis:
 
 ```mermaid
 flowchart TD
@@ -58,6 +58,7 @@ flowchart TD
     H --> I["Fase 8: Dashboard Analitik (Admin)"]
     I --> J["Fase 9: Granular RBAC"]
     J --> K["Fase 10: Admin User Management"]
+    K --> L["Fase 11: Global Settings & Maintenance Mode"]
 ```
 
 ---
@@ -201,11 +202,11 @@ Pada fase ini, kita akan menguji seluruh siklus hidup autentikasi: pendaftaran a
 
 ---
 
-### Fase 4: Taksonomi - Kategori & Tag (Folder `3. Admin Management`)
+### Fase 4: Taksonomi - Kategori & Tag Artikel (Folder `3. Admin Management`)
 
-1. **3.7 Daftar Kategori (Admin)** (`GET {{baseUrl}}/api/v1/admin/categories`):
+1. **3.7 Daftar Kategori Artikel (Admin)** (`GET {{baseUrl}}/api/v1/admin/article-categories`):
    - Status: `200 OK`. Menampilkan daftar kategori yang tersedia.
-2. **3.8 Buat Kategori Baru (Admin)** (`POST {{baseUrl}}/api/v1/admin/categories`):
+2. **3.8 Buat Kategori Baru (Admin)** (`POST {{baseUrl}}/api/v1/admin/article-categories`):
    - Body JSON:
      ```json
      {
@@ -216,24 +217,24 @@ Pada fase ini, kita akan menguji seluruh siklus hidup autentikasi: pendaftaran a
      ```
    - Status: `201 Created`.
    - **Salin nilai `"id"` dari response lalu tempel ke variabel `sampleCategoryId` di Postman dan Save (`Ctrl + S`).**
-3. **3.9 Detail Kategori (Admin by ULID)** (`GET {{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}`):
+3. **3.9 Detail Kategori (Admin by ULID)** (`GET {{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}`):
    - Status: `200 OK`. Mengembalikan data kategori spesifik berdasarkan ULID.
-4. **3.10 Update Kategori (Admin by ULID)** (`PUT {{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}`):
+4. **3.10 Update Kategori (Admin by ULID)** (`PUT {{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}`):
    - Perbarui nama atau deskripsi kategori. Status: `200 OK`.
-5. **3.11 Hapus Kategori (Admin by ULID)** (`DELETE {{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}`):
-   - Status: `200 OK` (`{"message": "category deleted successfully"}`).
-   - _(Uji proteksi)_: Jika kategori memiliki artikel terkait, server menolak penghapusan dengan status `409 CATEGORY_IN_USE`.
-6. **3.12 Daftar Tags (Admin)** (`GET {{baseUrl}}/api/v1/admin/tags`):
+5. **3.11 Hapus Kategori (Admin by ULID)** (`DELETE {{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}`):
+   - Status: `200 OK` (`{"message": "article category deleted successfully"}`).
+   - _(Uji proteksi)_: Jika kategori memiliki artikel terkait, server menolak penghapusan dengan status `409 ARTICLE_CATEGORY_IN_USE`.
+6. **3.12 Daftar Tags (Admin)** (`GET {{baseUrl}}/api/v1/admin/article-tags`):
    - Status: `200 OK`. Menampilkan daftar seluruh tag di database.
-7. **3.13 Buat Tag Baru (Admin)** (`POST {{baseUrl}}/api/v1/admin/tags`):
+7. **3.13 Buat Tag Baru (Admin)** (`POST {{baseUrl}}/api/v1/admin/article-tags`):
    - Body JSON: `{"name": "Kubernetes", "slug": "kubernetes"}`. Status: `201 Created`.
    - **Salin nilai `"id"` dari response lalu tempel ke variabel `sampleTagId` di Postman dan Save (`Ctrl + S`).**
-8. **3.14 Detail Tag (Admin by ULID)** (`GET {{baseUrl}}/api/v1/admin/tags/{{sampleTagId}}`):
+8. **3.14 Detail Tag (Admin by ULID)** (`GET {{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}`):
    - Status: `200 OK`.
-9. **3.15 Update Tag (Admin by ULID)** (`PUT {{baseUrl}}/api/v1/admin/tags/{{sampleTagId}}`):
+9. **3.15 Update Tag (Admin by ULID)** (`PUT {{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}`):
    - Status: `200 OK`.
-10. **3.16 Hapus Tag (Admin by ULID)** (`DELETE {{baseUrl}}/api/v1/admin/tags/{{sampleTagId}}`):
-    - Status: `200 OK` (`{"message": "tag deleted successfully"}`). Relasi pada tabel junction `article_tags` otomatis terhapus via cascading.
+10. **3.16 Hapus Tag (Admin by ULID)** (`DELETE {{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}`):
+    - Status: `200 OK` (`{"message": "article tag deleted successfully"}`). Relasi pada tabel junction `article_tag_pivots` otomatis terhapus via cascading.
 
 ---
 
@@ -277,19 +278,19 @@ Pada fase ini, kita akan menguji seluruh siklus hidup autentikasi: pendaftaran a
 1. **4.1 Daftar Artikel Publik** (`GET {{baseUrl}}/api/v1/articles`):
    - Menampilkan artikel berstatus `published` dengan tags batch.
    - Uji filter: `?category=tutorials-tech`, `?tag=go`, `?is_featured=true`. Status: `200 OK`.
-2. **4.2 Detail Artikel Publik by Slug** (`GET {{baseUrl}}/api/v1/articles/my-software-development-journey`):
+2. **4.2 Detail Artikel Publik by Slug** (`GET {{baseUrl}}/api/v1/articles/building-high-performance-rest-apis-with-go`):
    - Status: `200 OK`. Menyertakan teks SEO polos bersih tanpa tag HTML.
-3. **4.4 Daftar Kategori Publik** (`GET {{baseUrl}}/api/v1/categories`):
+3. **4.4 Daftar Kategori Publik** (`GET {{baseUrl}}/api/v1/article-categories`):
    - Status: `200 OK`.
-4. **4.5 Artikel Berdasarkan Slug Kategori** (`GET {{baseUrl}}/api/v1/categories/tutorials-tech/articles`):
+4. **4.5 Artikel Berdasarkan Slug Kategori** (`GET {{baseUrl}}/api/v1/article-categories/tutorials-tech/articles`):
    - Status: `200 OK`.
-5. **4.6 Daftar Tag Publik** (`GET {{baseUrl}}/api/v1/tags`):
+5. **4.6 Daftar Tag Publik** (`GET {{baseUrl}}/api/v1/article-tags`):
    - Status: `200 OK`.
 6. **4.7 s/d 4.10 Uji Vanity URL / Alias SEO**:
-   - `4.7 SEO Vanity Alias (/articles/:slug)`: `GET {{baseUrl}}/articles/published-go-article`
-   - `4.8 SEO Vanity Alias (/blog/:slug)`: `GET {{baseUrl}}/blog/published-go-article`
-   - `4.9 SEO Vanity Alias (/journal/:slug)`: `GET {{baseUrl}}/journal/published-go-article`
-   - `4.10 SEO Vanity Alias (/categories/:slug)`: `GET {{baseUrl}}/categories/tutorials-tech`
+   - `4.7 SEO Vanity Alias (/articles/:slug)`: `GET {{baseUrl}}/articles/building-high-performance-rest-apis-with-go`
+   - `4.8 SEO Vanity Alias (/blog/:slug)`: `GET {{baseUrl}}/blog/building-high-performance-rest-apis-with-go`
+   - `4.9 SEO Vanity Alias (/journal/:slug)`: `GET {{baseUrl}}/journal/building-high-performance-rest-apis-with-go`
+   - `4.10 SEO Vanity Alias (/article-categories/:slug)`: `GET {{baseUrl}}/article-categories/tutorials-tech`
    - Seluruh alias URL merespons `200 OK` secara instan tanpa redirect overhead.
 
 ---
@@ -375,26 +376,26 @@ Pada fase ini, kita akan menguji seluruh siklus hidup autentikasi: pendaftaran a
 
 ## 3. Matriks Response & Kode Error API
 
-| HTTP Status               | Error Code                         | Skenario Penyebab                                  | Format Response                                                                      |
-| :------------------------ | :--------------------------------- | :------------------------------------------------- | :----------------------------------------------------------------------------------- |
-| **200 OK**                | -                                  | Permintaan berhasil diproses / Resource dihapus    | JSON Data / Paginated Data / `{"message":"... deleted successfully"}`                |
-| **201 Created**           | -                                  | Resource baru berhasil dibuat                      | JSON Entity yang baru dibuat                                                         |
-| **202 Accepted**          | -                                  | Event analitik diterima untuk diproses             | Kosong / Accepted                                                                    |
-| **400 Bad Request**       | `VALIDATION_FAILED`                | Payload JSON tidak lolos validasi multi-field      | `{"code":"VALIDATION_FAILED","errors":{"field":{"code":"...","message":"..."}}}`     |
-| **400 Bad Request**       | `INVALID_ID`                       | Format ULID tidak tepat (bukan 26 karakter)        | `{"code":"INVALID_ID","message":"invalid id format"}`                                |
-| **401 Unauthorized**      | `TOKEN_EXPIRED` / `UNAUTHORIZED`   | Token JWT tidak ada atau kedaluwarsa               | `{"code":"UNAUTHORIZED","message":"token is expired"}`                               |
-| **403 Forbidden**         | `INSUFFICIENT_PERMISSIONS`         | User tidak memiliki hak akses granular             | `{"code":"INSUFFICIENT_PERMISSIONS","message":"forbidden access"}`                   |
-| **404 Not Found**         | `NOT_FOUND`                        | Data artikel/kategori/tag/user tidak ditemukan     | `{"code":"NOT_FOUND","message":"resource not found"}`                                |
-| **409 Conflict**          | `SLUG_EXISTS` / `EMAIL_EXISTS`     | Slug atau email sudah digunakan                    | `{"code":"SLUG_EXISTS","message":"slug already in use"}`                             |
-| **409 Conflict**          | `CATEGORY_IN_USE` / `MEDIA_IN_USE` | Menghapus resource yang masih terhubung ke artikel | `{"code":"CATEGORY_IN_USE","message":"cannot delete category with active articles"}` |
-| **429 Too Many Requests** | `RATE_LIMIT_EXCEEDED`              | Melebihi kuota 10 request/menit pada auth          | `{"code":"RATE_LIMIT_EXCEEDED","message":"too many attempts"}`                       |
-| **500 Internal Error**    | `INTERNAL_SERVER_ERROR`            | Kesalahan server internal atau basis data          | `{"code":"FETCH_ERROR","message":"failed to fetch article"}`                         |
+| HTTP Status               | Error Code                                                           | Skenario Penyebab                                  | Format Response                                                                        |
+| :------------------------ | :------------------------------------------------------------------- | :------------------------------------------------- | :------------------------------------------------------------------------------------- |
+| **200 OK**                | -                                                                    | Permintaan berhasil diproses / Resource dihapus    | JSON Data / Paginated Data / `{"message":"... deleted successfully"}`                  |
+| **201 Created**           | -                                                                    | Resource baru berhasil dibuat                      | JSON Entity yang baru dibuat                                                           |
+| **202 Accepted**          | -                                                                    | Event analitik diterima untuk diproses             | Kosong / Accepted                                                                      |
+| **400 Bad Request**       | `VALIDATION_FAILED`                                                  | Payload JSON tidak lolos validasi multi-field      | `{"code":"VALIDATION_FAILED","errors":{"field":{"code":"...","message":"..."}}}`       |
+| **400 Bad Request**       | `INVALID_ID`                                                         | Format ULID tidak tepat (bukan 26 karakter)        | `{"code":"INVALID_ID","message":"invalid id format"}`                                  |
+| **401 Unauthorized**      | `TOKEN_EXPIRED` / `UNAUTHORIZED`                                     | Token JWT tidak ada atau kedaluwarsa               | `{"code":"UNAUTHORIZED","message":"token is expired"}`                                 |
+| **403 Forbidden**         | `INSUFFICIENT_PERMISSIONS`                                           | User tidak memiliki hak akses granular             | `{"code":"INSUFFICIENT_PERMISSIONS","message":"forbidden access"}`                     |
+| **404 Not Found**         | `NOT_FOUND` / `ARTICLE_CATEGORY_NOT_FOUND` / `ARTICLE_TAG_NOT_FOUND` | Data artikel/kategori/tag/user tidak ditemukan     | `{"code":"ARTICLE_CATEGORY_NOT_FOUND","message":"article category not found"}`         |
+| **409 Conflict**          | `SLUG_EXISTS` / `EMAIL_EXISTS`                                       | Slug atau email sudah digunakan                    | `{"code":"SLUG_EXISTS","message":"slug already in use"}`                               |
+| **409 Conflict**          | `ARTICLE_CATEGORY_IN_USE` / `MEDIA_IN_USE`                           | Menghapus resource yang masih terhubung ke artikel | `{"code":"ARTICLE_CATEGORY_IN_USE","message":"article category cannot be deleted..."}` |
+| **429 Too Many Requests** | `RATE_LIMIT_EXCEEDED`                                                | Melebihi kuota 10 request/menit pada auth          | `{"code":"RATE_LIMIT_EXCEEDED","message":"too many attempts"}`                         |
+| **500 Internal Error**    | `INTERNAL_SERVER_ERROR`                                              | Kesalahan server internal atau basis data          | `{"code":"FETCH_ERROR","message":"failed to fetch article"}`                           |
 
 ---
 
-## 4. Master Directory: Cakupan 100% Seluruh Endpoint API (71 Request)
+## 4. Master Directory: Cakupan 100% Seluruh Endpoint API (75 Request)
 
-Berikut adalah daftar lengkap seluruh request yang tersedia di koleksi Postman [docs/postman_collection.json](postman_collection.json):
+Berikut adalah daftar lengkap seluruh request yang tersedia di koleksi Postman [docs/tools/postman_collection.json](postman_collection.json):
 
 ### Folder: `0. System Health & Probes` (3 Request)
 
@@ -411,7 +412,7 @@ Berikut adalah daftar lengkap seluruh request yang tersedia di koleksi Postman [
 - `1.5 Ganti Password` — `POST {{baseUrl}}/api/v1/auth/change-password`
 - `1.6 Lupa Password (Forgot Password)` — `POST {{baseUrl}}/api/v1/auth/forgot-password`
 - `1.7 Reset Password (dengan Token)` — `POST {{baseUrl}}/api/v1/auth/reset-password`
-- `1.8 Verifikasi Email (Token via Query)` — `GET {{baseUrl}}/api/v1/auth/verify-email?token={{sampleToken}}`
+- `1.8 Verifikasi Email (Token via Query)` — `POST {{baseUrl}}/api/v1/auth/verify-email?token={{sampleToken}}`
 - `1.9 Verifikasi Email (Token via Body)` — `POST {{baseUrl}}/api/v1/auth/verify-email`
 - `1.10 Kirim Ulang Email Verifikasi` — `POST {{baseUrl}}/api/v1/auth/resend-verification`
 
@@ -424,7 +425,7 @@ Berikut adalah daftar lengkap seluruh request yang tersedia di koleksi Postman [
 - `2.5 Ubah Username` — `PUT {{baseUrl}}/api/v1/users/username`
 - `2.6 Cek Status Akun` — `GET {{baseUrl}}/api/v1/users/status`
 - `2.7 Permintaan Ganti Email (Request Change)` — `POST {{baseUrl}}/api/v1/users/email/request-change`
-- `2.8 Konfirmasi Ganti Email (Token via Query)` — `GET {{baseUrl}}/api/v1/users/email/confirm-change?token={{sampleToken}}`
+- `2.8 Konfirmasi Ganti Email (Token via Query)` — `POST {{baseUrl}}/api/v1/users/email/confirm-change?token={{sampleToken}}`
 - `2.9 Konfirmasi Ganti Email (Token via Body)` — `POST {{baseUrl}}/api/v1/users/email/confirm-change`
 
 ### Folder: `3. Admin Management` (22 Request)
@@ -435,16 +436,16 @@ Berikut adalah daftar lengkap seluruh request yang tersedia di koleksi Postman [
 - `3.4 Update Artikel (Admin by ULID)` — `PUT {{baseUrl}}/api/v1/admin/articles/{{sampleArticleId}}`
 - `3.5 Hapus Artikel (Admin by ULID)` — `DELETE {{baseUrl}}/api/v1/admin/articles/{{sampleArticleId}}`
 - `3.6 Riwayat Revisi Artikel` — `GET {{baseUrl}}/api/v1/admin/articles/{{sampleArticleId}}/revisions`
-- `3.7 Daftar Kategori (Admin)` — `GET {{baseUrl}}/api/v1/admin/categories`
-- `3.8 Buat Kategori Baru (Admin)` — `POST {{baseUrl}}/api/v1/admin/categories`
-- `3.9 Detail Kategori (Admin by ULID)` — `GET {{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}`
-- `3.10 Update Kategori (Admin by ULID)` — `PUT {{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}`
-- `3.11 Hapus Kategori (Admin by ULID)` — `DELETE {{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}`
-- `3.12 Daftar Tags (Admin)` — `GET {{baseUrl}}/api/v1/admin/tags`
-- `3.13 Buat Tag Baru (Admin)` — `POST {{baseUrl}}/api/v1/admin/tags`
-- `3.14 Detail Tag (Admin by ULID)` — `GET {{baseUrl}}/api/v1/admin/tags/{{sampleTagId}}`
-- `3.15 Update Tag (Admin by ULID)` — `PUT {{baseUrl}}/api/v1/admin/tags/{{sampleTagId}}`
-- `3.16 Hapus Tag (Admin by ULID)` — `DELETE {{baseUrl}}/api/v1/admin/tags/{{sampleTagId}}`
+- `3.7 Daftar Kategori (Admin)` — `GET {{baseUrl}}/api/v1/admin/article-categories`
+- `3.8 Buat Kategori Baru (Admin)` — `POST {{baseUrl}}/api/v1/admin/article-categories`
+- `3.9 Detail Kategori (Admin by ULID)` — `GET {{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}`
+- `3.10 Update Kategori (Admin by ULID)` — `PUT {{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}`
+- `3.11 Hapus Kategori (Admin by ULID)` — `DELETE {{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}`
+- `3.12 Daftar Tags (Admin)` — `GET {{baseUrl}}/api/v1/admin/article-tags`
+- `3.13 Buat Tag Baru (Admin)` — `POST {{baseUrl}}/api/v1/admin/article-tags`
+- `3.14 Detail Tag (Admin by ULID)` — `GET {{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}`
+- `3.15 Update Tag (Admin by ULID)` — `PUT {{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}`
+- `3.16 Hapus Tag (Admin by ULID)` — `DELETE {{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}`
 - `3.17 Upload Media Library` — `POST {{baseUrl}}/api/v1/admin/media`
 - `3.18 Daftar Media Library (Admin)` — `GET {{baseUrl}}/api/v1/admin/media?page=1&per_page=20`
 - `3.19 Detail Media (Admin by ULID)` — `GET {{baseUrl}}/api/v1/admin/media/{{sampleMediaId}}`
@@ -455,15 +456,15 @@ Berikut adalah daftar lengkap seluruh request yang tersedia di koleksi Postman [
 ### Folder: `4. Public Content` (10 Request)
 
 - `4.1 Daftar Artikel Publik` — `GET {{baseUrl}}/api/v1/articles?page=1&per_page=10&search=&category=&tag=&is_featured=`
-- `4.2 Detail Artikel Publik by Slug` — `GET {{baseUrl}}/api/v1/articles/published-go-article`
+- `4.2 Detail Artikel Publik by Slug` — `GET {{baseUrl}}/api/v1/articles/building-high-performance-rest-apis-with-go`
 - `4.3 Catat Event Analitik Artikel (Publik)` — `POST {{baseUrl}}/api/v1/articles/{{sampleArticleId}}/analytics`
-- `4.4 Daftar Kategori Publik` — `GET {{baseUrl}}/api/v1/categories`
-- `4.5 Artikel Berdasarkan Slug Kategori` — `GET {{baseUrl}}/api/v1/categories/tutorials-tech/articles?page=1&per_page=10`
-- `4.6 Daftar Tag Publik` — `GET {{baseUrl}}/api/v1/tags`
-- `4.7 SEO Vanity Alias (/articles/:slug)` — `GET {{baseUrl}}/articles/published-go-article`
-- `4.8 SEO Vanity Alias (/blog/:slug)` — `GET {{baseUrl}}/blog/published-go-article`
-- `4.9 SEO Vanity Alias (/journal/:slug)` — `GET {{baseUrl}}/journal/published-go-article`
-- `4.10 SEO Vanity Alias (/categories/:slug)` — `GET {{baseUrl}}/categories/tutorials-tech`
+- `4.4 Daftar Kategori Publik` — `GET {{baseUrl}}/api/v1/article-categories`
+- `4.5 Artikel Berdasarkan Slug Kategori` — `GET {{baseUrl}}/api/v1/article-categories/tutorials-tech/articles?page=1&per_page=10`
+- `4.6 Daftar Tag Publik` — `GET {{baseUrl}}/api/v1/article-tags`
+- `4.7 SEO Vanity Alias (/articles/:slug)` — `GET {{baseUrl}}/articles/building-high-performance-rest-apis-with-go`
+- `4.8 SEO Vanity Alias (/blog/:slug)` — `GET {{baseUrl}}/blog/building-high-performance-rest-apis-with-go`
+- `4.9 SEO Vanity Alias (/journal/:slug)` — `GET {{baseUrl}}/journal/building-high-performance-rest-apis-with-go`
+- `4.10 SEO Vanity Alias (/article-categories/:slug)` — `GET {{baseUrl}}/article-categories/tutorials-tech`
 
 ### Folder: `5. RBAC Management` (11 Request)
 
@@ -488,16 +489,23 @@ Berikut adalah daftar lengkap seluruh request yang tersedia di koleksi Postman [
 - `6.5 Tetapkan Role ke Pengguna` — `PUT {{baseUrl}}/api/v1/admin/users/{{sampleUserId}}/roles`
 - `6.6 Hapus Pengguna` — `DELETE {{baseUrl}}/api/v1/admin/users/{{sampleUserId}}`
 
+### Folder: `7. Global Settings & Maintenance Mode` (4 Request)
+
+- `7.1 Get Public Settings` — `GET {{baseUrl}}/api/v1/settings/public`
+- `7.2 List All Admin Settings` — `GET {{baseUrl}}/api/v1/admin/settings`
+- `7.3 Get Single Setting by Key` — `GET {{baseUrl}}/api/v1/admin/settings/maintenance_mode`
+- `7.4 Update Setting by Key (Maintenance Mode)` — `PUT {{baseUrl}}/api/v1/admin/settings/maintenance_mode`
+
 ---
 
 ## 5. Tips Pengujian Otomatis via Newman (CLI)
 
-Jalankan seluruh 71 test cases langsung dari terminal Anda menggunakan Newman:
+Jalankan seluruh 75 test cases langsung dari terminal Anda menggunakan Newman:
 
 ```powershell
 # Install Newman CLI jika belum ada
 npm install -g newman
 
 # Jalankan seluruh koleksi
-newman run docs/postman_collection.json --env-var baseUrl=http://localhost:8080
+newman run docs/tools/postman_collection.json --env-var baseUrl=http://localhost:8080
 ```

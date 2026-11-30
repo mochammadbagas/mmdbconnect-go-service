@@ -23,7 +23,8 @@ var (
 		"superuser": {}, "support": {}, "security": {}, "api": {},
 		"null": {}, "undefined": {}, "guest": {}, "test": {},
 		"me": {}, "auth": {}, "users": {},
-		"articles": {}, "categories": {}, "tags": {}, "media": {},
+		"articles": {}, "article-categories": {}, "article-tags": {},
+		"categories": {}, "tags": {}, "media": {},
 		"dashboard": {}, "settings": {}, "login": {}, "register": {},
 		"logout": {}, "analytics": {}, "roles": {}, "permissions": {},
 	}

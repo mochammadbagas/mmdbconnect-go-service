@@ -1,7 +1,7 @@
 # Complete REST API Contract Directory
 
-**Document Type:** Formal Endpoint Contract & Authorization Directory  
-**Target Audience:** Frontend Developers, Mobile Engineers, API Consumers, and QA Engineers  
+**Document Type:** Formal Endpoint Contract & Authorization Directory
+**Target Audience:** Frontend Developers, Mobile Engineers, API Consumers, and QA Engineers
 **Base URL:** `http://localhost:8080` (Development) / `https://api.yourdomain.com` (Production)
 
 ---
@@ -55,17 +55,18 @@ All endpoints require valid `Authorization: Bearer <token>` unless marked public
 
 Public reader endpoints optimized for client applications and SEO.
 
-| Method | Endpoint                             | Query Parameters                                          | Description                                                                                  |
-| :----- | :----------------------------------- | :-------------------------------------------------------- | :------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/v1/articles`                   | `?page=1&per_page=20&category=&tag=&search=&is_featured=` | Lists published articles with pagination.                                                    |
-| `GET`  | `/api/v1/articles/{slug}`            | None                                                      | Retrieves single published article by slug with author, category, tags, and media relations. |
-| `POST` | `/api/v1/articles/{id}/analytics`    | Rate Limited (60/min)                                     | `{ "event_id", "event_type", "reading_time_seconds", "scroll_depth" }`                       |
-| `GET`  | `/api/v1/categories`                 | None                                                      | Lists all categories with total article counts.                                              |
-| `GET`  | `/api/v1/categories/{slug}/articles` | `?page=1&per_page=20`                                     | Lists published articles under category slug.                                                |
-| `GET`  | `/api/v1/tags`                       | None                                                      | Lists all tags with article counts.                                                          |
-| `GET`  | `/api/v1/tags/{slug}`                | None                                                      | Retrieves tag details by slug.                                                               |
-| `GET`  | `/articles/{slug}`                   | None                                                      | SEO alias directly routing to article details.                                               |
-| `GET`  | `/blog/{slug}`, `/journal/{slug}`    | None                                                      | Vanity aliases for articles.                                                                 |
+| Method | Endpoint                                     | Query Parameters                                          | Description                                                                                                                                |
+| :----- | :------------------------------------------- | :-------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/v1/articles`                           | `?page=1&per_page=20&category=&tag=&search=&is_featured=` | Lists published articles with pagination.                                                                                                  |
+| `GET`  | `/api/v1/articles/{slug}`                    | None                                                      | Retrieves single published article by slug with author, category, tags, and media relations.                                               |
+| `POST` | `/api/v1/articles/{id}/analytics`            | Rate Limited (60/min)                                     | `{ "event_id" (<=100), "session_id"? (<=64), "event_type", "reading_time_seconds", "scroll_depth" }`                                       |
+| `GET`  | `/api/v1/article-categories`                 | None                                                      | Lists all article categories with published article counts.                                                                                |
+| `GET`  | `/api/v1/article-categories/{slug}/articles` | `?page=1&per_page=20&tag=&search=&is_featured=`           | Lists published articles under category slug (`404 ARTICLE_CATEGORY_NOT_FOUND` if missing).                                                |
+| `GET`  | `/api/v1/article-tags`                       | None                                                      | Lists all article tags with published article counts.                                                                                      |
+| `GET`  | `/api/v1/settings/public`                    | None                                                      | Returns public-safe site settings (`site_profile`, `seo_defaults`, `social_links`, `maintenance_mode`, `feature_flags`, `content_config`). |
+| `GET`  | `/articles/{slug}`                           | None                                                      | SEO alias directly routing to article details.                                                                                             |
+| `GET`  | `/blog/{slug}`, `/journal/{slug}`            | None                                                      | Vanity aliases for articles.                                                                                                               |
+| `GET`  | `/article-categories/{slug}`                 | `?page=1&per_page=20&tag=&search=&is_featured=`           | SEO alias for published articles by article category slug.                                                                                 |
 
 ---
 
@@ -73,28 +74,33 @@ Public reader endpoints optimized for client applications and SEO.
 
 Requires valid JWT Access Token and specific granular permissions.
 
-| Method   | Endpoint                                | Required Permission | Description                                                                                     |
-| :------- | :-------------------------------------- | :------------------ | :---------------------------------------------------------------------------------------------- |
-| `GET`    | `/api/v1/admin/articles`                | `articles.read`     | Lists all articles (`?page=1&per_page=20&status=&category=&tag=&search=&is_featured=`).         |
-| `POST`   | `/api/v1/admin/articles`                | `articles.create`   | Creates article (auto XSS sanitize, embedded media validation, max 50 tags, max 100 chars/tag). |
-| `GET`    | `/api/v1/admin/articles/{id}`           | `articles.read`     | Retrieves article details by ULID.                                                              |
-| `PUT`    | `/api/v1/admin/articles/{id}`           | `articles.update`   | Updates article (takes snapshot in `article_revisions`, max 50 tags, max 100 chars/tag).        |
-| `DELETE` | `/api/v1/admin/articles/{id}`           | `articles.delete`   | Soft deletes article (`deleted_at = NOW()`).                                                    |
-| `GET`    | `/api/v1/admin/articles/{id}/revisions` | `articles.read`     | Lists all historical revision snapshots.                                                        |
-| `GET`    | `/api/v1/admin/categories`              | `categories.manage` | Lists all categories with management metadata.                                                  |
-| `POST`   | `/api/v1/admin/categories`              | `categories.manage` | Creates a new category.                                                                         |
-| `PUT`    | `/api/v1/admin/categories/{id}`         | `categories.manage` | Updates category by ULID.                                                                       |
-| `DELETE` | `/api/v1/admin/categories/{id}`         | `categories.manage` | Deletes category (blocked if category contains articles: `409 Conflict`).                       |
-| `GET`    | `/api/v1/admin/tags`                    | `tags.read`         | Lists all tags.                                                                                 |
-| `POST`   | `/api/v1/admin/tags`                    | `tags.manage`       | Creates a new tag.                                                                              |
-| `PUT`    | `/api/v1/admin/tags/{id}`               | `tags.manage`       | Updates tag by ULID.                                                                            |
-| `DELETE` | `/api/v1/admin/tags/{id}`               | `tags.manage`       | Deletes tag by ULID.                                                                            |
-| `POST`   | `/api/v1/admin/media`                   | `media.upload`      | Uploads media asset (`multipart/form-data`, max 10MB, auto dimension sniffing).                 |
-| `GET`    | `/api/v1/admin/media`                   | `media.read`        | Lists media assets with pagination.                                                             |
-| `GET`    | `/api/v1/admin/media/{id}`              | `media.read`        | Retrieves media metadata by ULID.                                                               |
-| `DELETE` | `/api/v1/admin/media/{id}`              | `media.delete`      | Deletes media asset (blocked if asset is in use: `409 Conflict`).                               |
-| `GET`    | `/api/v1/admin/articles/{id}/analytics` | `analytics.read`    | Retrieves daily analytics engagement report by date range.                                      |
-| `GET`    | `/api/v1/admin/analytics/overview`      | `analytics.read`    | Retrieves global platform engagement totals.                                                    |
+| Method   | Endpoint                                | Required Permission         | Description                                                                                                              |
+| :------- | :-------------------------------------- | :-------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/v1/admin/articles`                | `articles.read`             | Lists all articles (`?page=1&per_page=20&status=&category=&category_id=&tag=&author_id=&search=&is_featured=`).          |
+| `POST`   | `/api/v1/admin/articles`                | `articles.create`           | Creates article (XSS sanitize, embedded & featured/OG media check, `related_article_ids`, max 50 tags, 2–100 chars/tag). |
+| `GET`    | `/api/v1/admin/articles/{id}`           | `articles.read`             | Retrieves article details by ULID.                                                                                       |
+| `PUT`    | `/api/v1/admin/articles/{id}`           | `articles.update`           | Updates article (snapshot in `article_revisions`, auto status timestamps, media check, max 50 tags, 2–100 chars/tag).    |
+| `DELETE` | `/api/v1/admin/articles/{id}`           | `articles.delete`           | Soft deletes article (`deleted_at = NOW()`).                                                                             |
+| `GET`    | `/api/v1/admin/articles/{id}/revisions` | `articles.read`             | Lists all historical revision snapshots.                                                                                 |
+| `GET`    | `/api/v1/admin/article-categories`      | `article_categories.manage` | Lists all article categories with management metadata (counts include all non-deleted articles).                         |
+| `POST`   | `/api/v1/admin/article-categories`      | `article_categories.manage` | Creates a new article category.                                                                                          |
+| `GET`    | `/api/v1/admin/article-categories/{id}` | `article_categories.manage` | Retrieves article category by ULID.                                                                                      |
+| `PUT`    | `/api/v1/admin/article-categories/{id}` | `article_categories.manage` | Updates article category by ULID.                                                                                        |
+| `DELETE` | `/api/v1/admin/article-categories/{id}` | `article_categories.manage` | Deletes article category (blocked if category contains active articles: `409 ARTICLE_CATEGORY_IN_USE`).                  |
+| `GET`    | `/api/v1/admin/article-tags`            | `article_tags.read`         | Lists all article tags (counts include all non-deleted articles).                                                        |
+| `POST`   | `/api/v1/admin/article-tags`            | `article_tags.create`       | Creates a new article tag.                                                                                               |
+| `GET`    | `/api/v1/admin/article-tags/{id}`       | `article_tags.read`         | Retrieves article tag by ULID.                                                                                           |
+| `PUT`    | `/api/v1/admin/article-tags/{id}`       | `article_tags.update`       | Updates article tag by ULID.                                                                                             |
+| `DELETE` | `/api/v1/admin/article-tags/{id}`       | `article_tags.delete`       | Deletes article tag by ULID.                                                                                             |
+| `POST`   | `/api/v1/admin/media`                   | `media.upload`              | Uploads media asset (`multipart/form-data`, max 10MB, auto dimension sniffing).                                          |
+| `GET`    | `/api/v1/admin/media`                   | `media.read`                | Lists media assets with pagination.                                                                                      |
+| `GET`    | `/api/v1/admin/media/{id}`              | `media.read`                | Retrieves media metadata by ULID.                                                                                        |
+| `DELETE` | `/api/v1/admin/media/{id}`              | `media.delete`              | Deletes media asset (blocked if asset is in use: `409 Conflict`).                                                        |
+| `GET`    | `/api/v1/admin/articles/{id}/analytics` | `analytics.read`            | Retrieves daily analytics engagement report by date range.                                                               |
+| `GET`    | `/api/v1/admin/analytics/overview`      | `analytics.read`            | Retrieves global platform engagement totals.                                                                             |
+| `GET`    | `/api/v1/admin/settings`                | `settings.manage`           | Lists all allowlisted application settings (merged with safe defaults).                                                  |
+| `GET`    | `/api/v1/admin/settings/{key}`          | `settings.manage`           | Retrieves a single allowlisted setting by key.                                                                           |
+| `PUT`    | `/api/v1/admin/settings/{key}`          | `settings.manage`           | Updates an allowlisted setting with strict JSON schema & media validation (`{ "value": { ... } }`).                      |
 
 ---
 

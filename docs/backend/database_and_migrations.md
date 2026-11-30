@@ -1,7 +1,7 @@
 # Database Engineering, SQLC, & Migrations
 
-**Document Type:** Database Architecture & Tooling Reference  
-**Target Audience:** Backend Developers & Database Administrators  
+**Document Type:** Database Architecture & Tooling Reference
+**Target Audience:** Backend Developers & Database Administrators
 **Database Engine:** MySQL 8.0+ (InnoDB, `utf8mb4_0900_ai_ci`)
 
 ---
@@ -62,8 +62,8 @@ db/migrations/000003_create_products.down.sql
 
 ### 2.2 Migration Execution Lifecycle
 
-- When `cmd/server/main.go` starts, `database.Migrate(db)` executes all pending `.up.sql` scripts sequentially inside an isolated schema transaction.
-- When passing `-fresh`, `database.MigrateFresh(db)` drops all existing tables and re-executes all migrations from version `000001`.
+- When `cmd/server/main.go` starts, `database.Init(cfg, fresh)` calls `database.RunMigrations(sqlDB, cfg.DBName, fresh)` to execute all pending `.up.sql` scripts sequentially using the embedded `golang-migrate` source.
+- When passing `-fresh` (prohibited when `APP_ENV=production`), `RunMigrations` calls `dropAllTables(sqlDB, dbName)` to dynamically discover and drop all base tables in the target schema before re-executing all migrations from version `000001`.
 
 ---
 

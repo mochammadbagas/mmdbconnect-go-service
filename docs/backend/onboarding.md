@@ -1,8 +1,8 @@
 # Backend Developer Onboarding & Local Workflow
 
-**Document Type:** Contributor Guide & Engineering Standards  
-**Target Audience:** Backend Developers, Go Contributors, and DevOps Engineers  
-**Prerequisites:** Go 1.25+, MySQL 8.0+, Git
+**Document Type:** Contributor Guide & Engineering Standards
+**Target Audience:** Backend Developers, Go Contributors, and DevOps Engineers
+**Prerequisites:** Go 1.26+, MySQL 8.0+, Git
 
 ---
 
@@ -12,7 +12,7 @@ Ensure you have the following toolchains installed on your host machine:
 
 | Tool               | Minimum Version | Purpose                           | Installation / Verification                                                        |
 | :----------------- | :-------------- | :-------------------------------- | :--------------------------------------------------------------------------------- |
-| **Go**             | 1.25+           | Runtime & standard library        | `go version`                                                                       |
+| **Go**             | 1.26+           | Runtime & standard library        | `go version`                                                                       |
 | **MySQL**          | 8.0+            | Relational persistence            | `mysql --version` (or run via Docker)                                              |
 | **Air**            | v1.62+          | Live reloading during development | `go install github.com/air-verse/air@latest`                                       |
 | **SQLC**           | v1.27+          | Compile SQL queries to Go structs | `go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest`                              |
@@ -70,7 +70,7 @@ UPLOAD_DIR=./uploads
 
 The server binary includes an embedded migration runner (`db/embed.go`) using `golang-migrate`.
 
-To wipe any existing local tables, execute all DDL migrations sequentially, and seed initial roles, permissions, categories, sample articles, and the default super administrator account:
+To wipe any existing local tables, execute all DDL migrations sequentially, and seed initial roles, permissions, article categories, article tags, sample articles, and the default super administrator account:
 
 ```bash
 go run cmd/server/main.go -fresh

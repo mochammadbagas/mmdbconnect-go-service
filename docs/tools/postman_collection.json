@@ -678,7 +678,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Panduan Arsitektur Go REST API Modern\",\n  \"slug\": \"panduan-arsitektur-go-rest-api-modern\",\n  \"excerpt\": \"Membangun sistem artikel enterprise yang aman dengan HTML Sanitizer, ULID, dan SQLC.\",\n  \"content\": \"\u003ch2\u003eArsitektur Backend Go\u003c/h2\u003e\u003cp\u003eArtikel ini menjelaskan penggunaan Clean Architecture...\u003c/p\u003e\u003cp\u003e\u003cimg src=\\\"http://localhost:8080/uploads/diagram.png\\\" data-media-id=\\\"{{sampleMediaId}}\\\" alt=\\\"Diagram Arsitektur\\\" /\u003e\u003c/p\u003e\",\n  \"category_id\": \"{{sampleCategoryId}}\",\n  \"featured_image_id\": \"{{sampleMediaId}}\",\n  \"og_image_id\": \"{{sampleMediaId}}\",\n  \"tags\": [\"Go\", \"Clean Architecture\", \"SQLC\"],\n  \"related_ids\": [],\n  \"meta_title\": \"Panduan Arsitektur Go REST API Modern\",\n  \"meta_description\": \"Best practices clean architecture dalam Go REST API.\",\n  \"is_featured\": true,\n  \"robots_index\": true,\n  \"robots_follow\": true,\n  \"status\": \"published\"\n}"
+              "raw": "{\n  \"title\": \"Panduan Arsitektur Go REST API Modern\",\n  \"slug\": \"panduan-arsitektur-go-rest-api-modern\",\n  \"excerpt\": \"Membangun sistem artikel enterprise yang aman dengan HTML Sanitizer, ULID, dan SQLC.\",\n  \"content\": \"\u003ch2\u003eArsitektur Backend Go\u003c/h2\u003e\u003cp\u003eArtikel ini menjelaskan penggunaan Clean Architecture...\u003c/p\u003e\u003cp\u003e\u003cimg src=\\\"http://localhost:8080/uploads/diagram.png\\\" data-media-id=\\\"{{sampleMediaId}}\\\" alt=\\\"Diagram Arsitektur\\\" /\u003e\u003c/p\u003e\",\n  \"category_id\": \"{{sampleCategoryId}}\",\n  \"featured_image_id\": \"{{sampleMediaId}}\",\n  \"og_image_id\": \"{{sampleMediaId}}\",\n  \"tags\": [\"Go\", \"Clean Architecture\", \"SQLC\"],\n  \"related_article_ids\": [],\n  \"meta_title\": \"Panduan Arsitektur Go REST API Modern\",\n  \"meta_description\": \"Best practices clean architecture dalam Go REST API.\",\n  \"is_featured\": true,\n  \"robots_index\": true,\n  \"robots_follow\": true,\n  \"status\": \"published\"\n}"
             },
             "description": "Membuat artikel baru dengan validasi HTML XSS sanitizer dan relasi media otomatis.",
             "header": [
@@ -821,8 +821,8 @@
             "method": "GET",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "categories"],
-              "raw": "{{baseUrl}}/api/v1/admin/categories"
+              "path": ["api", "v1", "admin", "article-categories"],
+              "raw": "{{baseUrl}}/api/v1/admin/article-categories"
             }
           }
         },
@@ -870,8 +870,8 @@
             "method": "POST",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "categories"],
-              "raw": "{{baseUrl}}/api/v1/admin/categories"
+              "path": ["api", "v1", "admin", "article-categories"],
+              "raw": "{{baseUrl}}/api/v1/admin/article-categories"
             }
           }
         },
@@ -896,10 +896,10 @@
                 "api",
                 "v1",
                 "admin",
-                "categories",
+                "article-categories",
                 "{{sampleCategoryId}}"
               ],
-              "raw": "{{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}"
+              "raw": "{{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}"
             }
           }
         },
@@ -934,10 +934,10 @@
                 "api",
                 "v1",
                 "admin",
-                "categories",
+                "article-categories",
                 "{{sampleCategoryId}}"
               ],
-              "raw": "{{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}"
+              "raw": "{{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}"
             }
           }
         },
@@ -963,10 +963,10 @@
                 "api",
                 "v1",
                 "admin",
-                "categories",
+                "article-categories",
                 "{{sampleCategoryId}}"
               ],
-              "raw": "{{baseUrl}}/api/v1/admin/categories/{{sampleCategoryId}}"
+              "raw": "{{baseUrl}}/api/v1/admin/article-categories/{{sampleCategoryId}}"
             }
           }
         },
@@ -988,8 +988,8 @@
             "method": "GET",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "tags"],
-              "raw": "{{baseUrl}}/api/v1/admin/tags"
+              "path": ["api", "v1", "admin", "article-tags"],
+              "raw": "{{baseUrl}}/api/v1/admin/article-tags"
             }
           }
         },
@@ -1037,8 +1037,8 @@
             "method": "POST",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "tags"],
-              "raw": "{{baseUrl}}/api/v1/admin/tags"
+              "path": ["api", "v1", "admin", "article-tags"],
+              "raw": "{{baseUrl}}/api/v1/admin/article-tags"
             }
           }
         },
@@ -1059,8 +1059,8 @@
             "method": "GET",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "tags", "{{sampleTagId}}"],
-              "raw": "{{baseUrl}}/api/v1/admin/tags/{{sampleTagId}}"
+              "path": ["api", "v1", "admin", "article-tags", "{{sampleTagId}}"],
+              "raw": "{{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}"
             }
           }
         },
@@ -1091,8 +1091,8 @@
             "method": "PUT",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "tags", "{{sampleTagId}}"],
-              "raw": "{{baseUrl}}/api/v1/admin/tags/{{sampleTagId}}"
+              "path": ["api", "v1", "admin", "article-tags", "{{sampleTagId}}"],
+              "raw": "{{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}"
             }
           }
         },
@@ -1114,8 +1114,8 @@
             "method": "DELETE",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "tags", "{{sampleTagId}}"],
-              "raw": "{{baseUrl}}/api/v1/admin/tags/{{sampleTagId}}"
+              "path": ["api", "v1", "admin", "article-tags", "{{sampleTagId}}"],
+              "raw": "{{baseUrl}}/api/v1/admin/article-tags/{{sampleTagId}}"
             }
           }
         },
@@ -1363,8 +1363,13 @@
             "method": "GET",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "articles", "published-go-article"],
-              "raw": "{{baseUrl}}/api/v1/articles/published-go-article"
+              "path": [
+                "api",
+                "v1",
+                "articles",
+                "building-high-performance-rest-apis-with-go"
+              ],
+              "raw": "{{baseUrl}}/api/v1/articles/building-high-performance-rest-apis-with-go"
             }
           }
         },
@@ -1412,8 +1417,8 @@
             "method": "GET",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "categories"],
-              "raw": "{{baseUrl}}/api/v1/categories"
+              "path": ["api", "v1", "article-categories"],
+              "raw": "{{baseUrl}}/api/v1/article-categories"
             }
           }
         },
@@ -1425,7 +1430,13 @@
             "method": "GET",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "categories", "tutorials-tech", "articles"],
+              "path": [
+                "api",
+                "v1",
+                "article-categories",
+                "tutorials-tech",
+                "articles"
+              ],
               "query": [
                 {
                   "key": "page",
@@ -1436,7 +1447,7 @@
                   "value": "10"
                 }
               ],
-              "raw": "{{baseUrl}}/api/v1/categories/tutorials-tech/articles?page=1\u0026per_page=10"
+              "raw": "{{baseUrl}}/api/v1/article-categories/tutorials-tech/articles?page=1\u0026per_page=10"
             }
           }
         },
@@ -1448,8 +1459,8 @@
             "method": "GET",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "tags"],
-              "raw": "{{baseUrl}}/api/v1/tags"
+              "path": ["api", "v1", "article-tags"],
+              "raw": "{{baseUrl}}/api/v1/article-tags"
             }
           }
         },
@@ -1461,8 +1472,11 @@
             "method": "GET",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["articles", "published-go-article"],
-              "raw": "{{baseUrl}}/articles/published-go-article"
+              "path": [
+                "articles",
+                "building-high-performance-rest-apis-with-go"
+              ],
+              "raw": "{{baseUrl}}/articles/building-high-performance-rest-apis-with-go"
             }
           }
         },
@@ -1473,8 +1487,8 @@
             "method": "GET",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["blog", "published-go-article"],
-              "raw": "{{baseUrl}}/blog/published-go-article"
+              "path": ["blog", "building-high-performance-rest-apis-with-go"],
+              "raw": "{{baseUrl}}/blog/building-high-performance-rest-apis-with-go"
             }
           }
         },
@@ -1485,20 +1499,23 @@
             "method": "GET",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["journal", "published-go-article"],
-              "raw": "{{baseUrl}}/journal/published-go-article"
+              "path": [
+                "journal",
+                "building-high-performance-rest-apis-with-go"
+              ],
+              "raw": "{{baseUrl}}/journal/building-high-performance-rest-apis-with-go"
             }
           }
         },
         {
-          "name": "4.10 SEO Vanity Alias (/categories/:slug)",
+          "name": "4.10 SEO Vanity Alias (/article-categories/:slug)",
           "request": {
             "header": [],
             "method": "GET",
             "url": {
               "host": ["{{baseUrl}}"],
-              "path": ["categories", "tutorials-tech"],
-              "raw": "{{baseUrl}}/categories/tutorials-tech"
+              "path": ["article-categories", "tutorials-tech"],
+              "raw": "{{baseUrl}}/article-categories/tutorials-tech"
             }
           }
         }
@@ -2071,6 +2088,102 @@
         }
       ],
       "name": "6. Admin User Management"
+    },
+    {
+      "item": [
+        {
+          "name": "7.1 Get Public Settings",
+          "request": {
+            "description": "Mengambil seluruh pengaturan publik website (site_profile, seo_defaults, social_links, maintenance_mode, feature_flags, content_config).",
+            "header": [],
+            "method": "GET",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "settings", "public"],
+              "raw": "{{baseUrl}}/api/v1/settings/public"
+            }
+          }
+        },
+        {
+          "name": "7.2 List All Admin Settings",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "description": "Mendaftar seluruh key settings yang diizinkan beserta nilai aktif atau default.",
+            "header": [],
+            "method": "GET",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "settings"],
+              "raw": "{{baseUrl}}/api/v1/admin/settings"
+            }
+          }
+        },
+        {
+          "name": "7.3 Get Single Setting by Key",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "description": "Mengambil satu setting berdasarkan key (site_profile, seo_defaults, social_links, maintenance_mode, feature_flags, content_config).",
+            "header": [],
+            "method": "GET",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "settings", "maintenance_mode"],
+              "raw": "{{baseUrl}}/api/v1/admin/settings/maintenance_mode"
+            }
+          }
+        },
+        {
+          "name": "7.4 Update Setting by Key (Maintenance Mode)",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": {\n    \"enabled\": false,\n    \"message\": \"The site is currently undergoing scheduled maintenance. Please check back soon.\",\n    \"retry_after_seconds\": 3600\n  }\n}"
+            },
+            "description": "Memperbarui setting berdasarkan key dengan validasi schema JSON ketat dan invalidasi cache instan.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "settings", "maintenance_mode"],
+              "raw": "{{baseUrl}}/api/v1/admin/settings/maintenance_mode"
+            }
+          }
+        }
+      ],
+      "name": "7. Global Settings \u0026 Maintenance Mode"
     }
   ],
   "variable": [

@@ -1,7 +1,7 @@
 # Client Integration Guide (Frontend & API Consumers)
 
-**Document Type:** Client Integration & Protocol Specification  
-**Target Audience:** Frontend Engineers (React, Next.js, Vue, Svelte), Mobile Developers (Flutter, React Native, Swift, Kotlin), and Third-Party API Consumers  
+**Document Type:** Client Integration & Protocol Specification
+**Target Audience:** Frontend Engineers (React, Next.js, Vue, Svelte), Mobile Developers (Flutter, React Native, Swift, Kotlin), and Third-Party API Consumers
 **Standard Protocols:** RFC 6749 (OAuth 2.0 / Refresh Token Rotation), RFC 7519 (JWT), RFC 7231 (HTTP Semantics)
 
 ---
@@ -61,7 +61,7 @@ The backend natively supports two delivery mechanisms without configuration chan
 Every call to `POST /api/v1/auth/refresh` **consumes and revokes** the submitted refresh token and issues a **brand new** refresh token belonging to the same _Token Family_.
 
 > [!CAUTION]
-> **Automatic Family Revocation on Replay Attacks:**  
+> **Automatic Family Revocation on Replay Attacks:**
 > If an expired or already-revoked refresh token is re-submitted (a classic indicator that the token was intercepted), the backend triggers **Reuse Detection**. All active tokens in that user's token family are immediately revoked with HTTP 401 `TOKEN_REUSED`. The legitimate user must log in again with credentials.
 
 ---
@@ -303,3 +303,24 @@ To collect privacy-preserving engagement metrics without cookies or consent bann
 - **Supported `event_type` Values:** `view`, `read`, `scroll`, `share`.
 - **Idempotency:** Always generate a client-side ULID or UUID for `event_id`. If network jitter causes duplicate requests, the server uses `event_id` to prevent duplicate view increments.
 - **Privacy:** Visitor identification is computed on the server via `SHA-256(IP + UserAgent + MonthlySalt)`. No personally identifiable information (PII) is stored.
+
+---
+
+## 7. Global Settings & Maintenance Mode Handling
+
+Frontend applications can bootstrap site-wide branding, SEO defaults, social links, feature flags, and maintenance status from a single public endpoint:
+
+- **Endpoint:** `GET /api/v1/settings/public` (cached with `Cache-Control: public, max-age=30`, or `no-store` during maintenance).
+- **Maintenance Mode (`503 Service Unavailable`)**: When an administrator enables `maintenance_mode`, public API endpoints return:
+  ```json
+  {
+    "code": "MAINTENANCE_MODE",
+    "error": "The site is currently undergoing scheduled maintenance. Please check back soon.",
+    "message": "The site is currently undergoing scheduled maintenance. Please check back soon.",
+    "data": {
+      "message": "The site is currently undergoing scheduled maintenance. Please check back soon.",
+      "estimated_end_at": "2026-11-30T12:00:00Z"
+    }
+  }
+  ```
+  Alongside HTTP `503` and `Retry-After` headers. Intercept `response.status === 503 && data.code === "MAINTENANCE_MODE"` in your HTTP client to render a maintenance page using `data.message` and `data.estimated_end_at`. Admin routes (`/api/v1/admin/*`), authentication (`/api/v1/auth/*`), and static `/uploads/*` remain accessible; additionally, logged-in `admin` and `super_admin` users can preview public pages by sending their `Authorization: Bearer <token>` header (responses include `Cache-Control: private, no-store` and `Vary: Authorization`).

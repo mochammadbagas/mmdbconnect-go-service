@@ -1,7 +1,7 @@
 # Step-by-Step Guide: Adding a New Module to mmdbconnect go service
 
-**Document Type:** Practical Extensibility & Implementation Guide  
-**Target Audience:** Developers building real-world applications using mmdbconnect go service  
+**Document Type:** Practical Extensibility & Implementation Guide
+**Target Audience:** Developers building real-world applications using mmdbconnect go service
 **Example Feature:** Building a `products` catalog module with CRUD operations, ULID keys, RBAC guards, and multi-input validation
 
 ---

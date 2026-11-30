@@ -151,7 +151,11 @@ func (h *RoleHandler) AssignPermissions(w http.ResponseWriter, r *http.Request) 
 			utils.ErrorCode(w, http.StatusNotFound, "ROLE_NOT_FOUND", err.Error())
 			return
 		}
-		utils.Error(w, http.StatusBadRequest, err.Error())
+		if errors.Is(err, service.ErrPermissionNotFound) {
+			utils.ErrorCode(w, http.StatusNotFound, "PERMISSION_NOT_FOUND", err.Error())
+			return
+		}
+		utils.ValidationError(w, err)
 		return
 	}
 

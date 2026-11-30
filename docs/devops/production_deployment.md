@@ -35,6 +35,8 @@ Before exposing the API to public traffic, ensure the following items are verifi
 - [ ] **Switch Mailer Driver**: Set `MAILER_DRIVER=resend` with verified domain credentials, or keep `MAILER_DRIVER=log` if transactional emails are not yet required.
 - [ ] **Switch Storage Driver**: Set `STORAGE_DRIVER=r2` or `s3` with cloud object storage credentials, or `local` using persistent Docker volumes.
 - [ ] **Cookie Security**: Set `COOKIE_SECURE=true` because traffic passes through Cloudflare HTTPS.
+- [ ] **Set Strong `ADMIN_PASSWORD`**: In `APP_ENV=production`, the initial admin seeder rejects the default `adminpassword123` or passwords under 8 characters.
+- [ ] **Configure `TRUSTED_PROXIES`**: Set comma-separated reverse proxy IPs/CIDRs (e.g., Docker bridge subnet or Nginx host) so rate limiting and analytics trust `X-Forwarded-For` / `X-Real-IP` only from verified proxies.
 - [ ] **Disable `-fresh` Flag**: Never pass `-fresh` in production commands as it will drop all existing tables and trigger irreversible data loss.
 
 ---
@@ -66,6 +68,7 @@ Before exposing the API to public traffic, ensure the following items are verifi
 | `JWT_ACCESS_TTL_MINUTES`        | Access token lifespan                     | `15`                     | `15`                                            |
 | `JWT_REFRESH_TTL_DAYS`          | Refresh token lifespan                    | `7`                      | `7`                                             |
 | `ALLOWED_ORIGINS`               | Comma-separated allowed origins           | `http://localhost:3000`  | `https://mmdbconnect.site`                      |
+| `TRUSTED_PROXIES`               | Comma-separated trusted proxy IPs/CIDRs   | `""`                     | Reverse proxy / Docker network CIDR             |
 | `MAILER_DRIVER`                 | Active email driver (`log` / `resend`)    | `log`                    | `resend` (or `log`)                             |
 | `RESEND_API_KEY`                | Resend REST API authentication key        | `""`                     | `re_xxxxxxxxxxxx`                               |
 | `MAIL_FROM`                     | RFC 5322 sender display and address       | `no-reply@localhost`     | `mmdbconnect <no-reply@mail.mmdbconnect.site>`  |

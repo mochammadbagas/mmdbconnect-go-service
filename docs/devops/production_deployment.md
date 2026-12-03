@@ -94,12 +94,15 @@ Sistem deployment diotomatisasi penuh menggunakan GitHub Actions dan GitHub Cont
 
 Daftarkan 4 secret ini di GitHub (**Settings $\rightarrow$ Secrets and variables $\rightarrow$ Actions**):
 
-| Secret Name   | Deskripsi                                                |
-| :------------ | :------------------------------------------------------- |
-| `VPS_HOST`    | IP Publik Shared NAT VPS Anda                            |
-| `VPS_PORT`    | Port Forwarding SSH NAT VPS Anda (misal: `28451`)        |
-| `VPS_USER`    | Username SSH login VPS Anda (biasanya `root`)            |
-| `VPS_SSH_KEY` | Kunci Privat SSH khusus deploy (`~/.ssh/vps_deploy_key`) |
+| Secret Name   | Deskripsi                                                       |
+| :------------ | :-------------------------------------------------------------- |
+| `VPS_HOST`    | IP Publik Shared NAT VPS Anda                                   |
+| `VPS_PORT`    | Port Forwarding SSH NAT VPS Anda (misal: `28451`, default `22`) |
+| `VPS_USER`    | Username SSH login VPS Anda (biasanya `root`)                   |
+| `VPS_SSH_KEY` | Kunci Privat SSH khusus deploy (`~/.ssh/vps_deploy_key`)        |
+
+> [!IMPORTANT]
+> Pastikan isi `VPS_SSH_KEY` mencakup seluruh blok kunci privat (mulai dari `-----BEGIN OPENSSH PRIVATE KEY-----` hingga `-----END OPENSSH PRIVATE KEY-----`).
 
 ### Membuat Kunci SSH Khusus Deployment (Laptop):
 
@@ -107,12 +110,39 @@ Daftarkan 4 secret ini di GitHub (**Settings $\rightarrow$ Secrets and variables
 ssh-keygen -t ed25519 -f "$HOME/.ssh/vps_deploy_key" -C "github-actions-deploy"
 ```
 
-- Pasang isi `vps_deploy_key.pub` ke file `~/.ssh/authorized_keys` di VPS.
-- Masukkan isi `vps_deploy_key` ke GitHub Secret `VPS_SSH_KEY`.
+- Salin isi `vps_deploy_key.pub` ke file `~/.ssh/authorized_keys` di VPS:
+  ```bash
+  mkdir -p ~/.ssh && chmod 700 ~/.ssh
+  echo "ISI_PUBLIC_KEY_ANDA" >> ~/.ssh/authorized_keys
+  chmod 600 ~/.ssh/authorized_keys
+  ```
+- Masukkan isi `vps_deploy_key` (private key) ke GitHub Secret `VPS_SSH_KEY`.
+
+### Urutan Deploy Pertama Kali (From Scratch)
+
+Agar pipeline `cd.yml` tidak gagal pada eksekusi pertama, ikuti urutan berikut:
+
+1. **Siapkan VPS terlebih dahulu** (Section 5: install Docker, buat `/opt/mmdbconnect/compose.yaml`, `.env.mysql`, `.env.docker`).
+2. **Daftarkan 4 GitHub Secrets** di atas.
+3. **Push ke branch `main`** (atau buat tag `v1.0.0`) untuk memicu workflow `CD` (`build-and-push` $\rightarrow$ `deploy`).
+   - Job `build-and-push` akan mem-build image dan mengunggahnya ke `ghcr.io/mochammadbagas/mmdbconnect-go-service:latest`.
+   - Job `deploy` akan SSH ke VPS, login ke GHCR, lalu menjalankan `docker compose pull api` dan `docker compose up -d --no-deps api`.
+4. **Nyalakan MySQL & verifikasi stack** di VPS (jika belum pernah `docker compose up -d` sebelumnya, jalankan `docker compose up -d` sekali di `/opt/mmdbconnect` agar service `mysql` ikut menyala).
+5. **Hubungkan Cloudflare Tunnel** (Section 6) ke jaringan `mmdbconnect_backend`.
 
 ---
 
 ## 5. NAT VPS Setup & Docker Operations (`/opt/mmdbconnect`)
+
+### Prasyarat VPS (Ubuntu/Debian)
+
+Pastikan Docker Engine dan Docker Compose plugin sudah terpasang di VPS:
+
+```bash
+curl -fsSL https://get.docker.com | sh
+docker --version
+docker compose version
+```
 
 Di server VPS Anda, seluruh project dijalankan di dalam satu direktori terisolasi:
 
@@ -227,6 +257,14 @@ chmod 600 .env.docker .env.mysql
 
 ### Cold Start (Pertama Kali Dinyalakan di VPS):
 
+Jika repository/package GHCR bersifat **private**, login terlebih dahulu di VPS menggunakan GitHub Personal Access Token (PAT) dengan scope `read:packages`:
+
+```bash
+echo "GITHUB_PAT_ANDA" | docker login ghcr.io -u mochammadbagas --password-stdin
+```
+
+Setelah image `ghcr.io/mochammadbagas/mmdbconnect-go-service:latest` tersedia (hasil build dari `cd.yml`), jalankan seluruh stack:
+
 ```bash
 docker compose up -d
 ```
@@ -304,3 +342,20 @@ curl -i http://localhost:8080/health
 # Bersihkan Docker cache image lama
 docker image prune -f
 ```
+
+---
+
+## 8. Troubleshooting CI/CD & Rollback
+
+| Masalah                                                              | Penyebab Umum                                                                                                | Solusi                                                                                                                                         |
+| :------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cd: /opt/mmdbconnect: No such file or directory` di job `deploy`    | Workflow `cd.yml` berjalan sebelum direktori `/opt/mmdbconnect` dibuat di VPS                                | Buat `/opt/mmdbconnect` beserta `compose.yaml`, `.env.mysql`, dan `.env.docker` terlebih dahulu (Section 5), lalu re-run job di GitHub Actions |
+| `denied: requested access to the resource is denied` saat pull image | Image belum pernah di-build oleh `cd.yml` atau package GHCR masih private                                    | Pastikan job `build-and-push` sukses, atau jalankan `docker login ghcr.io` di VPS untuk cold start                                             |
+| SSH timeout / `Permission denied (publickey)`                        | `VPS_PORT` salah (NAT VPS menggunakan port forwarding), atau public key belum masuk `~/.ssh/authorized_keys` | Verifikasi `VPS_HOST`, `VPS_PORT`, `VPS_USER`, dan pastikan `VPS_SSH_KEY` berisi private key utuh                                              |
+
+### Rollback Cepat
+
+Setiap rilis tag `v*` (misal `v1.0.0`) otomatis di-push ke GHCR dengan tag versi tersebut. Jika image `:latest` bermasalah:
+
+1. Ubah sementara `image:` di `/opt/mmdbconnect/compose.yaml` ke tag stabil sebelumnya (misal `ghcr.io/mochammadbagas/mmdbconnect-go-service:1.0.0`).
+2. Jalankan `docker compose pull api && docker compose up -d --no-deps api`.

@@ -98,7 +98,7 @@ Pada fase ini, kita akan menguji seluruh siklus hidup autentikasi: pendaftaran a
    - Buka konsol terminal tempat server backend berjalan. Cari box:
      ```text
      ┌──────────────────────────────────────────────────────────────────────────┐
-     │ 📧 [DEV MAILER / CONSOLE LOG] - NEW ACCOUNT EMAIL VERIFICATION            │
+     │ [DEV MAILER / CONSOLE LOG] - NEW ACCOUNT EMAIL VERIFICATION               │
      │ Action Link: http://localhost:3000/verify-email?token=abcdef123456...   │
      └──────────────────────────────────────────────────────────────────────────┘
      ```

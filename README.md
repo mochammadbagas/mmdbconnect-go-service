@@ -78,7 +78,7 @@ The application enforces strict **Clean Architecture** and **Dependency Inversio
 ## Key Features & Capabilities
 
 - **Decentralized Entity Identity (ULID)**: All entities standardize on 26-character Crockford Base32 strings (`CHAR(26)`). Prevents ID enumeration attacks, guarantees chronological sorting (`ORDER BY id DESC`), and prevents JavaScript 53-bit integer truncation issues.
-- **Enterprise Authentication (JWT + RTR)**:
+- **Authentication (JWT + RTR)**:
   - Short-lived stateless Access Tokens (15 min).
   - Cryptographic stateful Refresh Tokens (7 days, SHA-256 hashed).
   - Token Family Lineage tracking with automatic full-family revocation upon reuse detection.

@@ -2,7 +2,7 @@
 
 **Document Type:** Core Architectural Reference & Engineering Standards
 **Target Audience:** Software Engineers, Backend Developers, and System Architects
-**Standard:** Enterprise Clean Architecture, Dependency Inversion, Domain-Driven Design (DDD)
+**Standard:** Clean Architecture, Dependency Inversion, Domain-Driven Design (DDD)
 
 ---
 
@@ -258,7 +258,7 @@ All primary keys and relational foreign keys use **ULID (Universally Unique Lexi
 
 ## 5. Database Connection Pooling Best Practices
 
-The database connection is managed via `internal/database/database.go` with enterprise production configurations:
+The database connection is managed via `internal/database/database.go` with production configurations:
 
 ```go
 // Connection Pool tuning

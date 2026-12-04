@@ -35,6 +35,7 @@ type AuthServiceInterface interface {
 	Login(ctx context.Context, input models.LoginInput, userAgent, ipAddress string) (*models.TokenResponse, error)
 	RefreshToken(ctx context.Context, rawRefreshToken, userAgent, ipAddress string) (*models.TokenResponse, error)
 	Logout(ctx context.Context, rawRefreshToken string) error
+	LogoutAll(ctx context.Context, userID string) error
 	ChangePassword(ctx context.Context, userID string, input models.ChangePasswordInput) error
 	ForgotPassword(ctx context.Context, input models.ForgotPasswordInput) error
 	ResetPassword(ctx context.Context, input models.ResetPasswordInput) error
@@ -379,6 +380,13 @@ func (s *AuthService) Logout(ctx context.Context, rawRefreshToken string) error 
 	}
 
 	return s.refreshTokenRepo.Revoke(ctx, storedToken.ID)
+}
+
+func (s *AuthService) LogoutAll(ctx context.Context, userID string) error {
+	if userID == "" {
+		return nil
+	}
+	return s.refreshTokenRepo.RevokeAllForUser(ctx, userID)
 }
 
 func (s *AuthService) ChangePassword(ctx context.Context, userID string, input models.ChangePasswordInput) error {

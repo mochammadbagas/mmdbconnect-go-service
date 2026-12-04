@@ -89,6 +89,11 @@ func JWTAuthMiddleware(jwtSecret string) func(http.Handler) http.Handler {
 				return
 			}
 
+			if utils.IsUserTokenRevoked(claims.UserID, claims.IssuedAt) {
+				utils.ErrorCode(w, http.StatusUnauthorized, "TOKEN_REVOKED", "unauthorized: token has been revoked")
+				return
+			}
+
 			// Inject claims into request context
 			ctx := context.WithValue(r.Context(), ClaimsContextKey, claims)
 			ctx = context.WithValue(ctx, UserIDContextKey, claims.UserID)

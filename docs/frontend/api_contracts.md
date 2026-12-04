@@ -20,17 +20,18 @@
 
 Sensitive public endpoints are protected by IP rate limiting (10 requests/minute).
 
-| Method | Endpoint                           | Headers / Auth                  | Request Body                                       | Response (Success)                                                        |
-| :----- | :--------------------------------- | :------------------------------ | :------------------------------------------------- | :------------------------------------------------------------------------ |
-| `POST` | `/api/v1/auth/register`            | None                            | `{ "username", "email", "password", "full_name" }` | `201 Created` + `{ "message", "data": { user } }`                         |
-| `POST` | `/api/v1/auth/login`               | None                            | `{ "email", "password" }`                          | `200 OK` + Access Token (JSON) & Refresh Token (`HttpOnly` Cookie + JSON) |
-| `POST` | `/api/v1/auth/refresh`             | Cookie or `X-Refresh-Token`     | `{ "refresh_token"?: "..." }`                      | `200 OK` + New Access Token & Rotated Refresh Token                       |
-| `POST` | `/api/v1/auth/logout`              | `Authorization: Bearer <token>` | None                                               | `200 OK` + `{ "message": "logged out successfully" }` (Cookie cleared)    |
-| `POST` | `/api/v1/auth/change-password`     | `Authorization: Bearer <token>` | `{ "current_password", "new_password" }`           | `200 OK` (Revokes all other active sessions)                              |
-| `POST` | `/api/v1/auth/forgot-password`     | None                            | `{ "email" }`                                      | `200 OK` (Anti-enumeration; sends reset email)                            |
-| `POST` | `/api/v1/auth/reset-password`      | None                            | `{ "token", "new_password" }`                      | `200 OK` (Revokes all active sessions)                                    |
-| `POST` | `/api/v1/auth/verify-email`        | None                            | `{ "token" }` or query `?token=...`                | `200 OK` (Activates account)                                              |
-| `POST` | `/api/v1/auth/resend-verification` | None                            | `{ "email" }`                                      | `200 OK` (Anti-enumeration)                                               |
+| Method | Endpoint                           | Headers / Auth                  | Request Body                                       | Response (Success)                                                                                                   |
+| :----- | :--------------------------------- | :------------------------------ | :------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/api/v1/auth/register`            | None                            | `{ "username", "email", "password", "full_name" }` | `201 Created` + `{ "message", "data": { user } }`                                                                    |
+| `POST` | `/api/v1/auth/login`               | None                            | `{ "email", "password" }`                          | `200 OK` + Access Token (JSON) & Refresh Token (`HttpOnly` Cookie + JSON)                                            |
+| `POST` | `/api/v1/auth/refresh`             | Cookie or `X-Refresh-Token`     | `{ "refresh_token"?: "..." }`                      | `200 OK` + New Access Token & Rotated Refresh Token                                                                  |
+| `POST` | `/api/v1/auth/logout`              | `Authorization: Bearer <token>` | None                                               | `200 OK` + `{ "message": "logged out successfully" }` (Cookie cleared)                                               |
+| `POST` | `/api/v1/auth/logout-all`          | `Authorization: Bearer <token>` | None                                               | `200 OK` + `{ "message": "logged out from all devices successfully" }` (Cookie cleared; revokes all active sessions) |
+| `POST` | `/api/v1/auth/change-password`     | `Authorization: Bearer <token>` | `{ "current_password", "new_password" }`           | `200 OK` (Revokes all other active sessions)                                                                         |
+| `POST` | `/api/v1/auth/forgot-password`     | None                            | `{ "email" }`                                      | `200 OK` (Anti-enumeration; sends reset email)                                                                       |
+| `POST` | `/api/v1/auth/reset-password`      | None                            | `{ "token", "new_password" }`                      | `200 OK` (Revokes all active sessions)                                                                               |
+| `POST` | `/api/v1/auth/verify-email`        | None                            | `{ "token" }` or query `?token=...`                | `200 OK` (Activates account)                                                                                         |
+| `POST` | `/api/v1/auth/resend-verification` | None                            | `{ "email" }`                                      | `200 OK` (Anti-enumeration)                                                                                          |
 
 ---
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -202,5 +203,59 @@ func TestRequirePermission_StatusAndSuperAdminChecks(t *testing.T) {
 	}
 	if code := makeReq("editor-inactive", models.RoleAdmin); code != http.StatusForbidden {
 		t.Errorf("expected 403 for inactive admin even with stale role permissions, got %d", code)
+	}
+}
+
+func TestJWTAuthMiddleware_TokenRevokedAfterLogoutAll(t *testing.T) {
+	secret := "test-jwt-secret"
+	userID := "user-revoked-1"
+	t.Cleanup(func() {
+		utils.ClearUserTokenInvalidation(userID)
+	})
+
+	tok, err := utils.GenerateAccessToken(secret, 15*time.Minute, userID, "revokeduser", "revoked@example.com", models.RoleUser)
+	if err != nil {
+		t.Fatalf("failed to generate token: %v", err)
+	}
+
+	handler := middleware.JWTAuthMiddleware(secret)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// 1. Token is valid before revocation
+	req1 := httptest.NewRequest(http.MethodGet, "/protected", nil)
+	req1.Header.Set("Authorization", "Bearer "+tok)
+	rec1 := httptest.NewRecorder()
+	handler.ServeHTTP(rec1, req1)
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("expected 200 before revocation, got %d", rec1.Code)
+	}
+
+	// 2. Simulate RevokeAllForUser happening 1 second after token issuance
+	utils.SetUserTokensValidAfter(userID, time.Now().UTC().Add(1*time.Second))
+
+	req2 := httptest.NewRequest(http.MethodGet, "/protected", nil)
+	req2.Header.Set("Authorization", "Bearer "+tok)
+	rec2 := httptest.NewRecorder()
+	handler.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 after revocation, got %d", rec2.Code)
+	}
+	if !strings.Contains(rec2.Body.String(), "TOKEN_REVOKED") {
+		t.Fatalf("expected TOKEN_REVOKED error code, got %s", rec2.Body.String())
+	}
+
+	// 3. Newly issued token (iat >= tokens_valid_after) is accepted
+	utils.SetUserTokensValidAfter(userID, time.Unix(time.Now().UTC().Unix(), 0).UTC())
+	newTok, err := utils.GenerateAccessToken(secret, 15*time.Minute, userID, "revokeduser", "revoked@example.com", models.RoleUser)
+	if err != nil {
+		t.Fatalf("failed to generate new token: %v", err)
+	}
+	req3 := httptest.NewRequest(http.MethodGet, "/protected", nil)
+	req3.Header.Set("Authorization", "Bearer "+newTok)
+	rec3 := httptest.NewRecorder()
+	handler.ServeHTTP(rec3, req3)
+	if rec3.Code != http.StatusOK {
+		t.Fatalf("expected 200 for newly issued token, got %d", rec3.Code)
 	}
 }

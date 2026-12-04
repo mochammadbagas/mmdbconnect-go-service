@@ -112,7 +112,11 @@ func (r *sqlRefreshTokenRepository) RevokeFamily(ctx context.Context, tokenFamil
 }
 
 func (r *sqlRefreshTokenRepository) RevokeAllForUser(ctx context.Context, userID string) error {
-	return r.q.RevokeAllUserTokens(ctx, userID)
+	if err := r.q.RevokeAllUserTokens(ctx, userID); err != nil {
+		return err
+	}
+	utils.InvalidateUserTokens(userID)
+	return nil
 }
 
 func (r *sqlRefreshTokenRepository) DeleteExpired(ctx context.Context) error {

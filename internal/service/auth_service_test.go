@@ -10,6 +10,7 @@ import (
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/mailer"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/models"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/repository"
+	"github.com/mochammadbagas/mmdbconnect-go-service/internal/utils"
 )
 
 // mockUserRepo implements repository.UserRepository in-memory
@@ -402,6 +403,7 @@ func (m *mockRefreshTokenRepo) RevokeAllForUser(ctx context.Context, userID stri
 			t.IsRevoked = true
 		}
 	}
+	utils.InvalidateUserTokens(userID)
 	return nil
 }
 
@@ -517,5 +519,26 @@ func TestAuthService_FullLifecycleAndRTR(t *testing.T) {
 	})
 	if !errors.Is(err, ErrAuthTokenInvalid) {
 		t.Errorf("expected ErrAuthTokenInvalid for bogus token, got %v", err)
+	}
+}
+
+func TestAuthService_LogoutAll(t *testing.T) {
+	ctx := context.Background()
+	refreshRepo := newMockRefreshTokenRepo()
+	svc := NewAuthService(nil, nil, refreshRepo, nil, nil, &config.Config{})
+
+	refreshRepo.tokensByID["tok1"] = &models.RefreshToken{ID: "tok1", UserID: "user-1", IsRevoked: false}
+	refreshRepo.tokensByID["tok2"] = &models.RefreshToken{ID: "tok2", UserID: "user-1", IsRevoked: false}
+	refreshRepo.tokensByID["tok3"] = &models.RefreshToken{ID: "tok3", UserID: "user-2", IsRevoked: false}
+
+	if err := svc.LogoutAll(ctx, "user-1"); err != nil {
+		t.Fatalf("expected no error on LogoutAll, got %v", err)
+	}
+
+	if !refreshRepo.tokensByID["tok1"].IsRevoked || !refreshRepo.tokensByID["tok2"].IsRevoked {
+		t.Fatalf("expected all tokens for user-1 to be revoked")
+	}
+	if refreshRepo.tokensByID["tok3"].IsRevoked {
+		t.Fatalf("expected tokens for user-2 to remain active")
 	}
 }

@@ -155,6 +155,26 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// LogoutAll handles POST /api/v1/auth/logout-all
+func (h *AuthHandler) LogoutAll(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserIDFromContext(r.Context())
+	if userID == "" {
+		utils.Error(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	if err := h.authSvc.LogoutAll(r.Context(), userID); err != nil {
+		utils.Error(w, http.StatusInternalServerError, "failed to log out from all devices")
+		return
+	}
+
+	h.clearRefreshTokenCookie(w)
+
+	utils.JSON(w, http.StatusOK, map[string]string{
+		"message": "logged out from all devices successfully",
+	})
+}
+
 // ChangePassword handles POST /api/v1/auth/change-password
 func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserIDFromContext(r.Context())

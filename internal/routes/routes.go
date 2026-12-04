@@ -167,6 +167,7 @@ func Setup(
 				protected.Use(middleware.JWTAuthMiddleware(cfg.JWTSecret))
 
 				protected.Post("/change-password", authHandler.ChangePassword)
+				protected.Post("/logout-all", authHandler.LogoutAll)
 			})
 		})
 

@@ -100,7 +100,7 @@ func main() {
 	analyticsHandler := handlers.NewAnalyticsHandler(analyticsSvc)
 	roleHandler := handlers.NewRoleHandler(rbacSvc)
 	adminUserHandler := handlers.NewAdminUserHandler(adminUserSvc, storageSvc)
-	settingHandler := handlers.NewSettingHandler(settingSvc)
+	settingHandler := handlers.NewSettingHandler(settingSvc, storageSvc)
 
 	// 10. Setup Chi HTTP Router
 	router := routes.Setup(

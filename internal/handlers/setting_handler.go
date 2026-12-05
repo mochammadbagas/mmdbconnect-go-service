@@ -1,24 +1,34 @@
 package handlers
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/middleware"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/models"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/service"
+	"github.com/mochammadbagas/mmdbconnect-go-service/internal/storage"
 	"github.com/mochammadbagas/mmdbconnect-go-service/internal/utils"
 )
 
 type SettingHandler struct {
 	settingSvc service.SettingServiceInterface
+	storage    storage.Storage
 }
 
-func NewSettingHandler(settingSvc service.SettingServiceInterface) *SettingHandler {
-	return &SettingHandler{settingSvc: settingSvc}
+func NewSettingHandler(settingSvc service.SettingServiceInterface, store ...storage.Storage) *SettingHandler {
+	var s storage.Storage
+	if len(store) > 0 {
+		s = store[0]
+	}
+	return &SettingHandler{settingSvc: settingSvc, storage: s}
 }
 
 // GetPublic handles GET /api/v1/settings/public
@@ -104,4 +114,163 @@ func (h *SettingHandler) UpdateAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	utils.JSON(w, http.StatusOK, item)
+}
+
+// UploadAsset handles POST /api/v1/admin/settings/assets/{slot}
+func (h *SettingHandler) UploadAsset(w http.ResponseWriter, r *http.Request) {
+	slot := strings.TrimSpace(chi.URLParam(r, "slot"))
+	if !models.IsValidSettingAssetSlot(slot) {
+		utils.ErrorCode(w, http.StatusBadRequest, "INVALID_ASSET_SLOT", "invalid asset slot; allowed: logo, favicon, og_image, resume")
+		return
+	}
+
+	adminUserID := middleware.GetUserIDFromContext(r.Context())
+	if adminUserID == "" {
+		utils.ErrorCode(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+		return
+	}
+
+	if h.storage == nil {
+		utils.ErrorCode(w, http.StatusInternalServerError, "STORAGE_UNAVAILABLE", "file storage is not configured")
+		return
+	}
+
+	var maxSize int64 = 10 << 20 // 10MB for logo, og_image, resume
+	if slot == "favicon" {
+		maxSize = 2 << 20 // 2MB for favicon
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxSize)
+	if err := r.ParseMultipartForm(maxSize); err != nil {
+		utils.ErrorCode(w, http.StatusBadRequest, "FILE_TOO_LARGE", "file is too large or invalid multipart format")
+		return
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		utils.ErrorCode(w, http.StatusBadRequest, "FILE_REQUIRED", "file field is required")
+		return
+	}
+	defer file.Close()
+
+	ext := strings.ToLower(filepath.Ext(header.Filename))
+	buf := make([]byte, 512)
+	n, err := file.Read(buf)
+	if err != nil && err != io.EOF {
+		utils.ErrorCode(w, http.StatusBadRequest, "INVALID_FILE", "failed to read file header")
+		return
+	}
+
+	mimeType, ok := validateSettingAssetFile(slot, ext, buf[:n])
+	if !ok {
+		utils.ErrorCode(w, http.StatusBadRequest, "INVALID_MIME", "invalid file type or spoofed content for slot "+slot)
+		return
+	}
+
+	if seeker, ok := file.(io.Seeker); ok {
+		if _, err := seeker.Seek(0, io.SeekStart); err != nil {
+			utils.ErrorCode(w, http.StatusInternalServerError, "STREAM_ERROR", "failed to process file stream")
+			return
+		}
+	} else {
+		utils.ErrorCode(w, http.StatusInternalServerError, "STREAM_ERROR", "file stream does not support seek")
+		return
+	}
+
+	uniqueName := fmt.Sprintf("%s_%s%s", slot, utils.NewULID(), ext)
+	fileURL, err := h.storage.Upload(r.Context(), file, uniqueName, mimeType)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "failed to upload setting asset", slog.String("slot", slot), slog.Any("error", err))
+		utils.ErrorCode(w, http.StatusInternalServerError, "UPLOAD_ERROR", "failed to upload asset")
+		return
+	}
+
+	oldURL, err := h.settingSvc.UploadAsset(r.Context(), slot, fileURL, adminUserID)
+	if err != nil {
+		_ = h.storage.Delete(r.Context(), fileURL)
+		slog.ErrorContext(r.Context(), "failed to persist setting asset", slog.String("slot", slot), slog.Any("error", err))
+		utils.ErrorCode(w, http.StatusInternalServerError, "UPDATE_ERROR", "failed to save asset setting")
+		return
+	}
+
+	if oldURL != "" && oldURL != fileURL {
+		if delErr := h.storage.Delete(r.Context(), oldURL); delErr != nil {
+			slog.WarnContext(r.Context(), "failed to delete old setting asset", slog.String("slot", slot), slog.String("old_url", oldURL), slog.Any("error", delErr))
+		}
+	}
+
+	utils.JSON(w, http.StatusOK, models.SettingAssetResponse{
+		Slot: slot,
+		URL:  fileURL,
+	})
+}
+
+// DeleteAsset handles DELETE /api/v1/admin/settings/assets/{slot}
+func (h *SettingHandler) DeleteAsset(w http.ResponseWriter, r *http.Request) {
+	slot := strings.TrimSpace(chi.URLParam(r, "slot"))
+	if !models.IsValidSettingAssetSlot(slot) {
+		utils.ErrorCode(w, http.StatusBadRequest, "INVALID_ASSET_SLOT", "invalid asset slot; allowed: logo, favicon, og_image, resume")
+		return
+	}
+
+	adminUserID := middleware.GetUserIDFromContext(r.Context())
+	if adminUserID == "" {
+		utils.ErrorCode(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+		return
+	}
+
+	oldURL, err := h.settingSvc.DeleteAsset(r.Context(), slot, adminUserID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "failed to delete setting asset", slog.String("slot", slot), slog.Any("error", err))
+		utils.ErrorCode(w, http.StatusInternalServerError, "DELETE_ERROR", "failed to delete asset")
+		return
+	}
+
+	if oldURL != "" && h.storage != nil {
+		if delErr := h.storage.Delete(r.Context(), oldURL); delErr != nil {
+			slog.WarnContext(r.Context(), "failed to delete old setting asset from storage", slog.String("slot", slot), slog.String("old_url", oldURL), slog.Any("error", delErr))
+		}
+	}
+
+	utils.JSON(w, http.StatusOK, map[string]string{
+		"message": "Asset deleted successfully",
+	})
+}
+
+func validateSettingAssetFile(slot, ext string, header []byte) (string, bool) {
+	detected := http.DetectContentType(header)
+	switch slot {
+	case "logo", "og_image":
+		if ext != ".jpg" && ext != ".jpeg" && ext != ".png" && ext != ".webp" && ext != ".gif" {
+			return "", false
+		}
+		if detected == "image/jpeg" || detected == "image/png" || detected == "image/webp" || detected == "image/gif" {
+			return detected, true
+		}
+		return "", false
+	case "favicon":
+		if ext == ".ico" {
+			if len(header) >= 4 && header[0] == 0x00 && header[1] == 0x00 && header[2] == 0x01 && header[3] == 0x00 {
+				return "image/x-icon", true
+			}
+			return "", false
+		}
+		if ext != ".jpg" && ext != ".jpeg" && ext != ".png" && ext != ".webp" && ext != ".gif" {
+			return "", false
+		}
+		if detected == "image/jpeg" || detected == "image/png" || detected == "image/webp" || detected == "image/gif" {
+			return detected, true
+		}
+		return "", false
+	case "resume":
+		if ext != ".pdf" {
+			return "", false
+		}
+		if bytes.HasPrefix(header, []byte("%PDF-")) {
+			return "application/pdf", true
+		}
+		return "", false
+	default:
+		return "", false
+	}
 }

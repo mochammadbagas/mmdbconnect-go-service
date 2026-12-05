@@ -27,6 +27,8 @@ type SettingServiceInterface interface {
 	UpdateByKey(ctx context.Context, key string, rawValue json.RawMessage, adminUserID string) (*models.SettingItem, error)
 	GetPublicSettings(ctx context.Context) (*models.PublicSettingsResponse, error)
 	GetMaintenanceMode(ctx context.Context) (models.MaintenanceModeSetting, error)
+	UploadAsset(ctx context.Context, slot, fileURL, adminUserID string) (string, error)
+	DeleteAsset(ctx context.Context, slot, adminUserID string) (string, error)
 }
 
 type SettingService struct {
@@ -183,6 +185,116 @@ func (s *SettingService) GetMaintenanceMode(ctx context.Context) (models.Mainten
 	return pub.MaintenanceMode, nil
 }
 
+// UploadAsset updates the asset URL for the given slot in settings and returns the previous URL (if any).
+func (s *SettingService) UploadAsset(ctx context.Context, slot, fileURL, adminUserID string) (string, error) {
+	return s.updateAssetSlot(ctx, slot, &fileURL, adminUserID)
+}
+
+// DeleteAsset clears the asset URL for the given slot in settings and returns the previous URL (if any).
+func (s *SettingService) DeleteAsset(ctx context.Context, slot, adminUserID string) (string, error) {
+	return s.updateAssetSlot(ctx, slot, nil, adminUserID)
+}
+
+func (s *SettingService) updateAssetSlot(ctx context.Context, slot string, newURL *string, adminUserID string) (string, error) {
+	if !models.IsValidSettingAssetSlot(slot) {
+		return "", ErrInvalidSettingKey
+	}
+
+	var key string
+	switch slot {
+	case "logo", "favicon":
+		key = models.SettingKeySiteProfile
+	case "og_image":
+		key = models.SettingKeySEODefaults
+	case "resume":
+		key = models.SettingKeySocialLinks
+	}
+
+	defaults := models.DefaultPublicSettings()
+	var oldURL string
+	var updatedBytes []byte
+
+	switch key {
+	case models.SettingKeySiteProfile:
+		cfg := defaults.SiteProfile
+		if rec, err := s.settingRepo.GetByKey(ctx, key); err == nil && len(rec.SettingValue) > 0 {
+			_ = json.Unmarshal(rec.SettingValue, &cfg)
+		}
+		if slot == "logo" {
+			if cfg.LogoURL != nil {
+				oldURL = *cfg.LogoURL
+			}
+			cfg.LogoURL = newURL
+			cfg.LogoMediaID = nil
+		} else {
+			if cfg.FaviconURL != nil {
+				oldURL = *cfg.FaviconURL
+			}
+			cfg.FaviconURL = newURL
+			cfg.FaviconMediaID = nil
+		}
+		b, err := json.Marshal(cfg)
+		if err != nil {
+			return "", err
+		}
+		updatedBytes = b
+
+	case models.SettingKeySEODefaults:
+		cfg := defaults.SEODefaults
+		if rec, err := s.settingRepo.GetByKey(ctx, key); err == nil && len(rec.SettingValue) > 0 {
+			_ = json.Unmarshal(rec.SettingValue, &cfg)
+		}
+		if cfg.DefaultOGImageURL != nil {
+			oldURL = *cfg.DefaultOGImageURL
+		}
+		cfg.DefaultOGImageURL = newURL
+		cfg.DefaultOGImageID = nil
+		b, err := json.Marshal(cfg)
+		if err != nil {
+			return "", err
+		}
+		updatedBytes = b
+
+	case models.SettingKeySocialLinks:
+		cfg := defaults.SocialLinks
+		if rec, err := s.settingRepo.GetByKey(ctx, key); err == nil && len(rec.SettingValue) > 0 {
+			_ = json.Unmarshal(rec.SettingValue, &cfg)
+		}
+		oldURL = cfg.ResumeURL
+		if newURL != nil {
+			cfg.ResumeURL = *newURL
+		} else {
+			cfg.ResumeURL = ""
+		}
+		b, err := json.Marshal(cfg)
+		if err != nil {
+			return "", err
+		}
+		updatedBytes = b
+	}
+
+	now := time.Now().UTC()
+	record := &models.SettingRecord{
+		ID:           utils.NewULID(),
+		SettingKey:   key,
+		SettingValue: updatedBytes,
+		UpdatedAt:    now,
+	}
+	if err := s.settingRepo.Upsert(ctx, record); err != nil {
+		return "", err
+	}
+
+	s.invalidateCache()
+
+	slog.InfoContext(ctx, "system setting asset updated",
+		slog.String("slot", slot),
+		slog.String("setting_key", key),
+		slog.String("admin_user_id", adminUserID),
+	)
+
+	return oldURL, nil
+}
+
 func (s *SettingService) invalidateCache() {
 	s.mu.Lock()
 	s.cachedPub = nil
@@ -194,9 +306,15 @@ func (s *SettingService) resolvePublicMediaURLs(ctx context.Context, pub *models
 	if s.mediaRepo == nil || pub == nil {
 		return
 	}
-	pub.SiteProfile.LogoURL = s.resolveMediaURL(ctx, pub.SiteProfile.LogoMediaID)
-	pub.SiteProfile.FaviconURL = s.resolveMediaURL(ctx, pub.SiteProfile.FaviconMediaID)
-	pub.SEODefaults.DefaultOGImageURL = s.resolveMediaURL(ctx, pub.SEODefaults.DefaultOGImageID)
+	if pub.SiteProfile.LogoMediaID != nil && *pub.SiteProfile.LogoMediaID != "" {
+		pub.SiteProfile.LogoURL = s.resolveMediaURL(ctx, pub.SiteProfile.LogoMediaID)
+	}
+	if pub.SiteProfile.FaviconMediaID != nil && *pub.SiteProfile.FaviconMediaID != "" {
+		pub.SiteProfile.FaviconURL = s.resolveMediaURL(ctx, pub.SiteProfile.FaviconMediaID)
+	}
+	if pub.SEODefaults.DefaultOGImageID != nil && *pub.SEODefaults.DefaultOGImageID != "" {
+		pub.SEODefaults.DefaultOGImageURL = s.resolveMediaURL(ctx, pub.SEODefaults.DefaultOGImageID)
+	}
 }
 
 func (s *SettingService) resolveMediaURL(ctx context.Context, mediaID *string) *string {
@@ -230,6 +348,17 @@ func (s *SettingService) validateAndNormalize(ctx context.Context, key string, r
 		if err := s.ensureMediaExists(ctx, cfg.LogoMediaID, cfg.FaviconMediaID); err != nil {
 			return nil, err
 		}
+		if existingRec, err := s.settingRepo.GetByKey(ctx, key); err == nil && len(existingRec.SettingValue) > 0 {
+			var existing models.SiteProfileSetting
+			if json.Unmarshal(existingRec.SettingValue, &existing) == nil {
+				if cfg.LogoURL == nil && cfg.LogoMediaID == nil {
+					cfg.LogoURL = existing.LogoURL
+				}
+				if cfg.FaviconURL == nil && cfg.FaviconMediaID == nil {
+					cfg.FaviconURL = existing.FaviconURL
+				}
+			}
+		}
 		return json.Marshal(cfg)
 
 	case models.SettingKeySEODefaults:
@@ -242,6 +371,14 @@ func (s *SettingService) validateAndNormalize(ctx context.Context, key string, r
 		}
 		if err := s.ensureMediaExists(ctx, cfg.DefaultOGImageID); err != nil {
 			return nil, err
+		}
+		if existingRec, err := s.settingRepo.GetByKey(ctx, key); err == nil && len(existingRec.SettingValue) > 0 {
+			var existing models.SEODefaultsSetting
+			if json.Unmarshal(existingRec.SettingValue, &existing) == nil {
+				if cfg.DefaultOGImageURL == nil && cfg.DefaultOGImageID == nil {
+					cfg.DefaultOGImageURL = existing.DefaultOGImageURL
+				}
+			}
 		}
 		return json.Marshal(cfg)
 

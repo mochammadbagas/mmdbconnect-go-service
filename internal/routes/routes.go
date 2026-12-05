@@ -258,6 +258,8 @@ func Setup(
 				admin.With(middleware.RequirePermission("settings.manage", userRepo)).Get("/settings", settingHandler.ListAdmin)
 				admin.With(middleware.RequirePermission("settings.manage", userRepo)).Get("/settings/{key}", settingHandler.GetAdmin)
 				admin.With(middleware.RequirePermission("settings.manage", userRepo)).Put("/settings/{key}", settingHandler.UpdateAdmin)
+				admin.With(middleware.RequirePermission("settings.manage", userRepo)).Post("/settings/assets/{slot}", settingHandler.UploadAsset)
+				admin.With(middleware.RequirePermission("settings.manage", userRepo)).Delete("/settings/assets/{slot}", settingHandler.DeleteAsset)
 			}
 		})
 	})

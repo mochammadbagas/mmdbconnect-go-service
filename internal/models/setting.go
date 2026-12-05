@@ -60,6 +60,22 @@ type UpdateSettingInput struct {
 	Value json.RawMessage `json:"value"`
 }
 
+// SettingAssetResponse is the response payload for POST /api/v1/admin/settings/assets/{slot}.
+type SettingAssetResponse struct {
+	Slot string `json:"slot"`
+	URL  string `json:"url"`
+}
+
+// IsValidSettingAssetSlot reports whether slot is an allowlisted settings asset slot.
+func IsValidSettingAssetSlot(slot string) bool {
+	switch slot {
+	case "logo", "favicon", "og_image", "resume":
+		return true
+	default:
+		return false
+	}
+}
+
 // SiteProfileSetting stores public site branding and identity fields.
 type SiteProfileSetting struct {
 	SiteName       string  `json:"site_name"`

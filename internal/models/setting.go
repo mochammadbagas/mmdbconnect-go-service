@@ -66,7 +66,9 @@ type SiteProfileSetting struct {
 	Tagline        string  `json:"tagline"`
 	Description    string  `json:"description"`
 	LogoMediaID    *string `json:"logo_media_id"`
+	LogoURL        *string `json:"logo_url"`
 	FaviconMediaID *string `json:"favicon_media_id"`
+	FaviconURL     *string `json:"favicon_url"`
 	FooterText     string  `json:"footer_text"`
 }
 
@@ -106,6 +108,7 @@ type SEODefaultsSetting struct {
 	TitleTemplate          string  `json:"title_template"`
 	DefaultMetaDescription string  `json:"default_meta_description"`
 	DefaultOGImageID       *string `json:"default_og_image_id"`
+	DefaultOGImageURL      *string `json:"default_og_image_url"`
 	AllowIndexing          bool    `json:"allow_indexing"`
 }
 

@@ -164,6 +164,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*models.PublicS
 	for _, rec := range records {
 		applySettingRecord(&pub, rec.SettingKey, rec.SettingValue)
 	}
+	s.resolvePublicMediaURLs(ctx, &pub)
 
 	s.mu.Lock()
 	cp := pub
@@ -187,6 +188,27 @@ func (s *SettingService) invalidateCache() {
 	s.cachedPub = nil
 	s.cacheExpiry = time.Time{}
 	s.mu.Unlock()
+}
+
+func (s *SettingService) resolvePublicMediaURLs(ctx context.Context, pub *models.PublicSettingsResponse) {
+	if s.mediaRepo == nil || pub == nil {
+		return
+	}
+	pub.SiteProfile.LogoURL = s.resolveMediaURL(ctx, pub.SiteProfile.LogoMediaID)
+	pub.SiteProfile.FaviconURL = s.resolveMediaURL(ctx, pub.SiteProfile.FaviconMediaID)
+	pub.SEODefaults.DefaultOGImageURL = s.resolveMediaURL(ctx, pub.SEODefaults.DefaultOGImageID)
+}
+
+func (s *SettingService) resolveMediaURL(ctx context.Context, mediaID *string) *string {
+	if mediaID == nil || *mediaID == "" {
+		return nil
+	}
+	m, err := s.mediaRepo.GetByID(ctx, *mediaID)
+	if err != nil || m == nil || m.URL == "" {
+		return nil
+	}
+	u := m.URL
+	return &u
 }
 
 func (s *SettingService) validateAndNormalize(ctx context.Context, key string, raw json.RawMessage) (json.RawMessage, error) {

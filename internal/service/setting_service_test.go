@@ -178,3 +178,69 @@ func TestSettingService_StrictValidationAndMediaCheck(t *testing.T) {
 		t.Fatalf("expected ValidationErrors for invalid URL, got %v", err)
 	}
 }
+
+func TestSettingService_GetPublicSettings_MediaResolution(t *testing.T) {
+	ctx := context.Background()
+	settingRepo := newMockSettingRepo()
+	mediaRepo := &mockSettingMediaRepo{items: make(map[string]*models.Media)}
+
+	logoID := "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+	ogID := "01ARZ3NDEKTSV4RRFFQ69G5FA2"
+	deletedFaviconID := "01ARZ3NDEKTSV4RRFFQ69G5FA3"
+
+	mediaRepo.items[logoID] = &models.Media{ID: logoID, URL: "https://cdn.example.com/logo.png"}
+	mediaRepo.items[ogID] = &models.Media{ID: ogID, URL: "https://cdn.example.com/og.png"}
+
+	svc := service.NewSettingService(settingRepo, mediaRepo)
+
+	_, err := svc.UpdateByKey(
+		ctx,
+		models.SettingKeySiteProfile,
+		json.RawMessage(`{"site_name":"MySite","logo_media_id":"`+logoID+`","favicon_media_id":null}`),
+		"01ARZ3NDEKTSV4RRFFQ69G5FAV",
+	)
+	if err != nil {
+		t.Fatalf("failed to update site_profile: %v", err)
+	}
+
+	_, err = svc.UpdateByKey(
+		ctx,
+		models.SettingKeySEODefaults,
+		json.RawMessage(`{"title_template":"%s | MySite","default_og_image_id":"`+ogID+`"}`),
+		"01ARZ3NDEKTSV4RRFFQ69G5FAV",
+	)
+	if err != nil {
+		t.Fatalf("failed to update seo_defaults: %v", err)
+	}
+
+	pub, err := svc.GetPublicSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetPublicSettings failed: %v", err)
+	}
+
+	if pub.SiteProfile.LogoURL == nil || *pub.SiteProfile.LogoURL != "https://cdn.example.com/logo.png" {
+		t.Fatalf("expected resolved logo_url, got %v", pub.SiteProfile.LogoURL)
+	}
+	if pub.SiteProfile.FaviconURL != nil {
+		t.Fatalf("expected nil favicon_url when favicon_media_id is null, got %v", *pub.SiteProfile.FaviconURL)
+	}
+	if pub.SEODefaults.DefaultOGImageURL == nil || *pub.SEODefaults.DefaultOGImageURL != "https://cdn.example.com/og.png" {
+		t.Fatalf("expected resolved default_og_image_url, got %v", pub.SEODefaults.DefaultOGImageURL)
+	}
+
+	// Deleted media ID in DB should resolve to nil safely without error
+	_ = settingRepo.Upsert(ctx, &models.SettingRecord{
+		ID:           "01ARZ3NDEKTSV4RRFFQ69G5FAX",
+		SettingKey:   models.SettingKeySiteProfile,
+		SettingValue: json.RawMessage(`{"site_name":"MySite","favicon_media_id":"` + deletedFaviconID + `"}`),
+	})
+	svc2 := service.NewSettingService(settingRepo, mediaRepo)
+
+	pub2, err := svc2.GetPublicSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetPublicSettings failed on deleted media: %v", err)
+	}
+	if pub2.SiteProfile.FaviconURL != nil {
+		t.Fatalf("expected nil favicon_url for deleted media, got %v", *pub2.SiteProfile.FaviconURL)
+	}
+}

@@ -600,3 +600,19 @@ Content-Type: application/json
     "footer_text": "All rights reserved."
   }
 }
+
+### 7.6 Upload Setting Asset (Admin - settings.manage, slot: logo | favicon | og_image | resume)
+POST {{baseUrl}}/api/v1/admin/settings/assets/logo
+Authorization: Bearer {{accessToken}}
+Content-Type: multipart/form-data; boundary=----Boundary
+
+------Boundary
+Content-Disposition: form-data; name="file"; filename="logo.png"
+Content-Type: image/png
+
+< ./path/to/logo.png
+------Boundary--
+
+### 7.7 Delete Setting Asset (Admin - settings.manage, slot: logo | favicon | og_image | resume)
+DELETE {{baseUrl}}/api/v1/admin/settings/assets/logo
+Authorization: Bearer {{accessToken}}

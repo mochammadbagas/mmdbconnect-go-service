@@ -2172,6 +2172,58 @@
           }
         },
         {
+          "name": "7.5 Upload Setting Asset",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "body": {
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ],
+              "mode": "formdata"
+            },
+            "method": "POST",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "settings", "assets", "logo"],
+              "raw": "{{baseUrl}}/api/v1/admin/settings/assets/logo"
+            }
+          }
+        },
+        {
+          "name": "7.6 Delete Setting Asset",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "method": "DELETE",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "settings", "assets", "logo"],
+              "raw": "{{baseUrl}}/api/v1/admin/settings/assets/logo"
+            }
+          }
+        },
+        {
           "name": "7.4 Update Setting by Key (Maintenance Mode)",
           "request": {
             "auth": {
@@ -2200,6 +2252,58 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "admin", "settings", "maintenance_mode"],
               "raw": "{{baseUrl}}/api/v1/admin/settings/maintenance_mode"
+            }
+          }
+        },
+        {
+          "name": "7.5 Upload Setting Asset",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "body": {
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ],
+              "mode": "formdata"
+            },
+            "method": "POST",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "settings", "assets", "logo"],
+              "raw": "{{baseUrl}}/api/v1/admin/settings/assets/logo"
+            }
+          }
+        },
+        {
+          "name": "7.6 Delete Setting Asset",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "method": "DELETE",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "settings", "assets", "logo"],
+              "raw": "{{baseUrl}}/api/v1/admin/settings/assets/logo"
             }
           }
         }

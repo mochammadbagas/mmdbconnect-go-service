@@ -102,6 +102,8 @@ Requires valid JWT Access Token and specific granular permissions.
 | `GET`    | `/api/v1/admin/settings`                | `settings.manage`           | Lists all allowlisted application settings (merged with safe defaults).                                                  |
 | `GET`    | `/api/v1/admin/settings/{key}`          | `settings.manage`           | Retrieves a single allowlisted setting by key.                                                                           |
 | `PUT`    | `/api/v1/admin/settings/{key}`          | `settings.manage`           | Updates an allowlisted setting with strict JSON schema & media validation (`{ "value": { ... } }`).                      |
+| `POST`   | `/api/v1/admin/settings/assets/{slot}`  | `settings.manage`           | Uploads dedicated setting asset (`logo`, `favicon`, `og_image`, `resume`) via `multipart/form-data` (`file`).            |
+| `DELETE` | `/api/v1/admin/settings/assets/{slot}`  | `settings.manage`           | Deletes dedicated setting asset from storage and clears its URL in `settings`.                                           |
 
 ---
 

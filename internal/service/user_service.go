@@ -68,6 +68,34 @@ func (s *UserService) GetProfile(ctx context.Context, userID string) (*models.Us
 		}
 		return nil, err
 	}
+
+	isSuperAdmin := profile.Role == models.RoleSuperAdmin
+	if !isSuperAdmin {
+		for _, r := range profile.Roles {
+			if r == models.RoleSuperAdmin {
+				isSuperAdmin = true
+				break
+			}
+		}
+	}
+
+	if isSuperAdmin {
+		profile.Permissions = []string{"*"}
+	} else if s.userRepo != nil {
+		perms, err := s.userRepo.GetUserPermissions(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		if perms == nil {
+			perms = []string{}
+		} else {
+			perms = utils.DeduplicateStrings(perms)
+		}
+		profile.Permissions = perms
+	} else {
+		profile.Permissions = []string{}
+	}
+
 	return profile, nil
 }
 

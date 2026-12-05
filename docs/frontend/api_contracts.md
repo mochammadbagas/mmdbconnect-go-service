@@ -39,16 +39,16 @@ Sensitive public endpoints are protected by IP rate limiting (10 requests/minute
 
 All endpoints require valid `Authorization: Bearer <token>` unless marked public.
 
-| Method   | Endpoint                             | Auth         | Request Body / Query                       | Description                                                |
-| :------- | :----------------------------------- | :----------- | :----------------------------------------- | :--------------------------------------------------------- |
-| `GET`    | `/api/v1/users/me`                   | Bearer Token | None                                       | Returns authenticated user identity, roles, and profile.   |
-| `PUT`    | `/api/v1/users/profile`              | Bearer Token | `{ "full_name", "bio"?, "phone_number"? }` | Updates profile fields.                                    |
-| `PUT`    | `/api/v1/users/username`             | Bearer Token | `{ "username" }`                           | Updates username with uniqueness validation.               |
-| `GET`    | `/api/v1/users/status`               | Bearer Token | None                                       | Returns verification and active status.                    |
-| `POST`   | `/api/v1/users/avatar`               | Bearer Token | `multipart/form-data` (`file`)             | Uploads avatar picture (max 5MB, JPG/PNG/WEBP/GIF).        |
-| `DELETE` | `/api/v1/users/avatar`               | Bearer Token | None                                       | Deletes existing avatar and cleans up file storage.        |
-| `POST`   | `/api/v1/users/email/request-change` | Bearer Token | `{ "new_email", "password" }`              | Sends confirmation token to the new email address.         |
-| `POST`   | `/api/v1/users/email/confirm-change` | Public       | `{ "token" }` or query `?token=...`        | Confirms new email address; invalidates previous sessions. |
+| Method   | Endpoint                             | Auth         | Request Body / Query                       | Description                                                                                                   |
+| :------- | :----------------------------------- | :----------- | :----------------------------------------- | :------------------------------------------------------------------------------------------------------------ |
+| `GET`    | `/api/v1/users/me`                   | Bearer Token | None                                       | Returns authenticated user identity, roles, effective `permissions` (`["*"]` for `super_admin`), and profile. |
+| `PUT`    | `/api/v1/users/profile`              | Bearer Token | `{ "full_name", "bio"?, "phone_number"? }` | Updates profile fields.                                                                                       |
+| `PUT`    | `/api/v1/users/username`             | Bearer Token | `{ "username" }`                           | Updates username with uniqueness validation.                                                                  |
+| `GET`    | `/api/v1/users/status`               | Bearer Token | None                                       | Returns verification and active status.                                                                       |
+| `POST`   | `/api/v1/users/avatar`               | Bearer Token | `multipart/form-data` (`file`)             | Uploads avatar picture (max 5MB, JPG/PNG/WEBP/GIF).                                                           |
+| `DELETE` | `/api/v1/users/avatar`               | Bearer Token | None                                       | Deletes existing avatar and cleans up file storage.                                                           |
+| `POST`   | `/api/v1/users/email/request-change` | Bearer Token | `{ "new_email", "password" }`              | Sends confirmation token to the new email address.                                                            |
+| `POST`   | `/api/v1/users/email/confirm-change` | Public       | `{ "token" }` or query `?token=...`        | Confirms new email address; invalidates previous sessions.                                                    |
 
 ---
 

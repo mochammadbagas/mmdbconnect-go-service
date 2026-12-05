@@ -30,6 +30,7 @@ type User struct {
 	PasswordHash    string     `json:"-"`
 	Role            string     `json:"role"`
 	Roles           []string   `json:"roles,omitempty"`
+	Permissions     []string   `json:"permissions"`
 	Status          string     `json:"status"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at,omitempty"`
 	CreatedAt       time.Time  `json:"created_at"`
@@ -54,6 +55,7 @@ type UserWithProfile struct {
 	Email           string     `json:"email"`
 	Role            string     `json:"role"`
 	Roles           []string   `json:"roles,omitempty"`
+	Permissions     []string   `json:"permissions"`
 	Status          string     `json:"status"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at,omitempty"`
 	CreatedAt       time.Time  `json:"created_at"`

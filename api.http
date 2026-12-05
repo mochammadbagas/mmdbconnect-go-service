@@ -83,6 +83,10 @@ Content-Type: application/json
   "refresh_token": "{{refreshToken}}"
 }
 
+### 1.4b Logout All Devices (Revoke All Sessions & Clear Cookie)
+POST {{baseUrl}}/api/v1/auth/logout-all
+Authorization: Bearer {{accessToken}}
+
 ### 1.5 Change Account Password
 POST {{baseUrl}}/api/v1/auth/change-password
 Authorization: Bearer {{accessToken}}

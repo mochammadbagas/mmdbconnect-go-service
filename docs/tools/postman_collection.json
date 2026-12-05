@@ -224,6 +224,27 @@
           }
         },
         {
+          "name": "1.4b Logout All Devices",
+          "request": {
+            "auth": {
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{accessToken}}"
+                }
+              ],
+              "type": "bearer"
+            },
+            "method": "POST",
+            "url": {
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "logout-all"],
+              "raw": "{{baseUrl}}/api/v1/auth/logout-all"
+            }
+          }
+        },
+        {
           "name": "1.5 Ganti Password",
           "request": {
             "auth": {

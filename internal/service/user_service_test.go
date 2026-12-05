@@ -184,3 +184,75 @@ func TestUserService_UpdateUsername_DuplicateHandling(t *testing.T) {
 		t.Fatalf("expected ErrUsernameExists, got %v", err)
 	}
 }
+
+type permMockUserRepo struct {
+	*mockUserRepo
+	permsByUser map[string][]string
+}
+
+func (m *permMockUserRepo) GetUserPermissions(ctx context.Context, userID string) ([]string, error) {
+	if p, ok := m.permsByUser[userID]; ok {
+		return p, nil
+	}
+	return nil, nil
+}
+
+type permMockProfileRepo struct {
+	*mockProfileRepo
+	withProfiles map[string]*models.UserWithProfile
+}
+
+func (m *permMockProfileRepo) GetUserWithProfile(ctx context.Context, userID string) (*models.UserWithProfile, error) {
+	if p, ok := m.withProfiles[userID]; ok {
+		copy := *p
+		return &copy, nil
+	}
+	return nil, repository.ErrNotFound
+}
+
+func TestUserService_GetProfile_Permissions(t *testing.T) {
+	userRepo := &permMockUserRepo{
+		mockUserRepo: newMockUserRepo(),
+		permsByUser: map[string][]string{
+			"user-editor": {"articles.read", "articles.write", "articles.read"},
+		},
+	}
+	profileRepo := &permMockProfileRepo{
+		mockProfileRepo: newMockProfileRepo(),
+		withProfiles: map[string]*models.UserWithProfile{
+			"user-editor": {ID: "user-editor", Username: "editor", Role: models.RoleUser},
+			"user-super":  {ID: "user-super", Username: "super", Role: models.RoleSuperAdmin},
+			"user-empty":  {ID: "user-empty", Username: "empty", Role: models.RoleUser},
+		},
+	}
+
+	svc := NewUserService(userRepo, profileRepo, nil, nil, nil, nil)
+	ctx := context.Background()
+
+	// 1. Regular user gets deduplicated permissions
+	p1, err := svc.GetProfile(ctx, "user-editor")
+	if err != nil {
+		t.Fatalf("unexpected error for user-editor: %v", err)
+	}
+	if len(p1.Permissions) != 2 || p1.Permissions[0] != "articles.read" || p1.Permissions[1] != "articles.write" {
+		t.Fatalf("expected [articles.read articles.write], got %v", p1.Permissions)
+	}
+
+	// 2. Super admin gets ["*"]
+	p2, err := svc.GetProfile(ctx, "user-super")
+	if err != nil {
+		t.Fatalf("unexpected error for user-super: %v", err)
+	}
+	if len(p2.Permissions) != 1 || p2.Permissions[0] != "*" {
+		t.Fatalf("expected [*], got %v", p2.Permissions)
+	}
+
+	// 3. User with no permissions gets non-nil empty slice
+	p3, err := svc.GetProfile(ctx, "user-empty")
+	if err != nil {
+		t.Fatalf("unexpected error for user-empty: %v", err)
+	}
+	if p3.Permissions == nil || len(p3.Permissions) != 0 {
+		t.Fatalf("expected non-nil empty slice [], got %#v", p3.Permissions)
+	}
+}
